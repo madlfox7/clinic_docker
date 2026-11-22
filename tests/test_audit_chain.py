@@ -1190,8 +1190,7 @@ def _assert_public_schema(data):
     text = json.dumps(data)
     assert not _UUID_TEXT.search(text), text
     assert not re.search(r"[0-9a-f]{64}", text), text
-    # no key or value names a detail, a MAC, a hash, a chain, a path (the
-    # problem type is checked against the whitelist below)
+    # no key or value names a detail, MAC, hash, chain or path
     bare = json.dumps({**data, "problem": None})
     for word in ("detail", "mac", "hash", "chain", "path", "anchors", "/"):
         assert word not in bare, (word, bare)
@@ -1364,8 +1363,7 @@ def test_compose_mounts_the_key_only_on_audit_anchor_and_hardens_it():
         assert not anchor_service.get("ports"), name
     # the loop: the image user 10002, no capability at all
     assert "user" not in services["audit_anchor"] and not services["audit_anchor"].get("cap_add")
-    # the one-shot: root with four capabilities only to chown/chmod the volume
-    # root, then setpriv to 10002 (permitted and effective sets are cleared)
+    # the one-shot: root with four caps to chown/chmod, then setpriv to 10002
     prepare = services["audit_prepare"]
     assert prepare["user"] == "0"
     assert sorted(prepare["cap_add"]) == ["CHOWN", "FOWNER", "SETGID", "SETUID"]
@@ -1418,7 +1416,7 @@ def test_no_other_container_gets_the_anchor_key():
                                 cwd=ROOT, capture_output=True, text=True, timeout=60)
         assert listed.returncode == 0, (service, listed.stderr)
         assert "audit_anchor_key" not in listed.stdout, service
-    # Securo fix 2: migrate's entrypoint is "sh -ec", so ls goes in as the entrypoint
+    # migrate's entrypoint is "sh -ec", so ls goes in as the entrypoint
     migrate = subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T", "--entrypoint", "ls",
                               "migrate", "/run/secrets"], cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert migrate.returncode == 0, migrate.stderr
@@ -1524,8 +1522,7 @@ def test_audit_anchor_is_healthy():
     own = subprocess.run(["docker", "compose", "exec", "-T", "audit_anchor", "python", "anchor.py", "--health"],
                          cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert own.returncode == 0, own.stdout + own.stderr
-    # ... and Docker's view follows within two healthcheck intervals (a red status
-    # needs 4 failed checks in a row, so a real fault does not pass this)
+    # ... and Docker's health follows within two intervals
     deadline, state = time.time() + 30, ""
     while True:
         state = subprocess.run(["docker", "compose", "ps", "--format", "{{.Health}}", "audit_anchor"],
@@ -1572,8 +1569,7 @@ def test_make_audit_verify_is_ok_on_an_intact_journal():
 
 def test_registry_starts_with_an_open_line_and_anchors_are_git_ignored():
     entries, _ = cl.parse_registry(av.snapshot() / cl.REGISTRY, _host_key())
-    # a registry starts with open, or (З-10, after a forced reset without the old
-    # registry) with retire ... forced no_registry@-
+    # a registry starts with open, or with retire ... forced no_registry@- after a forced reset
     assert entries and (entries[0].kind == "open"
                         or (entries[0].kind, entries[0].mode, entries[0].brk) == ("retire", "forced", "no_registry@-"))
     assert any(e.kind == "open" and e.chain_id == _head_chain() for e in entries)
@@ -1726,7 +1722,7 @@ def test_live_start_without_anchor_volume_is_registry_missing_until_it_is_back()
             f"BROKEN type=registry_missing no registry and no anchors, but the database holds chain={chain}")
     assert _anchor_health() == "unhealthy"
 
-    # way out 1: put the anchors back (the reset way is the З-10 test below)
+    # way out 1: put the anchors back (the reset way is tested below)
     stopped = subprocess.run(["docker", "compose", "stop", "audit_anchor"], cwd=ROOT,
                              capture_output=True, text=True, timeout=300)
     assert stopped.returncode == 0, stopped.stderr
@@ -1797,7 +1793,7 @@ def test_live_reset_without_anchor_volume_needs_force_and_leaves_a_record():
     assert verify.stdout.strip().splitlines()[-1].startswith(f"OK chain={_head_chain()} ")
 
 
-# --- init_secrets.sh for the audit secrets (Б-B2, П12, test 6), on a copy ----------
+# --- init_secrets.sh for the audit secrets, on a copy ----------------------------
 
 def _copy_scripts(tmp_path) -> Path:
     work = tmp_path / "repo"
@@ -1862,10 +1858,7 @@ esac
 exit 0
 """
 
-# Fake docker for "volume inspect" (Н-2: no "docker compose volumes" before
-# Compose 2.33). STUB_INSPECT picks the answer: ok, missing (the daemon's
-# "no such volume"), denied, nodaemon, password (Н-3: only "missing" may lead
-# to the offline retire).
+# Fake docker for "volume inspect"; STUB_INSPECT: ok, missing, denied, nodaemon, password.
 DOCKER_STUB = r"""#!/bin/sh
 echo "docker $*" >> "$STUB_LOG"
 [ "$1 $2" = "volume create" ] && exit 0
@@ -1883,16 +1876,14 @@ fi
 exit 1
 """
 
-# "docker" in PATH: a user without the docker group. Never to be used when
-# COMPOSE (or DOCKER) says otherwise.
+# "docker" in PATH: a user without the docker group.
 BARE_DOCKER = r"""#!/bin/sh
 echo "BARE docker $*" >> "$STUB_LOG"
 echo "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" >&2
 exit 1
 """
 
-# Fake "sudo -n": "docker compose ..." goes to the compose stub, "docker ..." to
-# the docker stub, both logged with the sudo prefix.
+# Fake "sudo -n": routes to the compose or the docker stub, logged with the sudo prefix.
 SUDO_STUB = r"""#!/bin/sh
 [ "$1" = -n ] || { echo "stub sudo wants -n" >&2; exit 1; }
 shift
@@ -2161,7 +2152,7 @@ def test_reset_without_registry_and_an_empty_chain_passes(tmp_path, monkeypatch)
 
 
 def test_makefile_run_has_no_no_build_flag():
-    # Н-1: "docker compose run" has no --no-build (Compose 2.32 and 5.x reject it)
+    # "docker compose run" has no --no-build
     text = (ROOT / "Makefile").read_text()
     for line in text.splitlines():
         if " run " in line:
@@ -2173,7 +2164,7 @@ def test_failed_retire_stops_before_down(tmp_path):
         done, calls = _make_with_stub(tmp_path, mode, "fclean", "CONFIRM=yes", rc=2)
         assert done.returncode != 0, mode
         assert not any(c.startswith("down") for c in calls), (mode, calls)
-        # З-4: proxy and api stay stopped; the message says how to get them back
+        # proxy and api stay stopped; the message says how to get them back
         assert "nothing was deleted" in done.stderr, (mode, done.stderr)
         assert "proxy and api are stopped" in done.stderr and "start COMPOSE=" in done.stderr, mode
 
@@ -2191,7 +2182,7 @@ def test_forced_retire_passes_force_and_falls_back_offline(tmp_path):
     assert not any(c.startswith("down") for c in calls)
 
 
-# --- E6 guard (§10.1 П-3c.2): never the anchor volume or ports of another stand ------
+# --- E6 guard: never the anchor volume or ports of another stand ------------------
 
 def _e6_module():
     sys.path.insert(0, str(ROOT / "experiments"))

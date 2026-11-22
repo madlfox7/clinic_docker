@@ -111,10 +111,7 @@ def test_source_limit_twenty_then_429_same_for_any_email_and_one_event():
             assert CSRF_VALUE.sub("", existing.text) == CSRF_VALUE.sub("", fresh.text)
             assert existing.headers["retry-after"] == fresh.headers["retry-after"] == "900"
             assert _attempts() == 20
-        # (4) one anonymous rate_limited event, no email in it. The journal is
-        # append-only, so an event from an earlier run inside 15 minutes (same
-        # reason, the one test source) stands in for it: record_auth_event
-        # dedup is part of what is tested (plan 17 §9.2 (ж)).
+        # (4) one anonymous rate_limited event, no email; an earlier one within 15 min counts (dedup).
         events = _registration_events(mark)
         assert len(events) <= 1, events
         where = f"seq > {mark}"
@@ -478,9 +475,7 @@ def test_patient_daily_limit_three_moves_then_too_many_and_again_after_a_day():
             assert LIMIT_TEXT in page.text
             assert _status(current) == "scheduled" and _current_visit(s) == current
             assert _rescheduled_mails(s.email) == 3
-            # "Again after a day" needed created_at moved back, which the
-            # append-only journal refuses; the 24 hour window itself is read
-            # from the function in test_limit_constant_is_the_same_in_python_and_sql.
+            # "Again after a day" can't be tested (append-only journal); the window is checked elsewhere.
     finally:
         s.cleanup()
 

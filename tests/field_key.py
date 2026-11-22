@@ -21,8 +21,7 @@ sys.path.insert(0, str(ROOT / "app"))
 
 import field_crypto  # noqa: E402
 
-# Syntactically valid packet for RLS probes that are rejected or rolled back;
-# it decrypts under no key.
+# Valid-looking packet that decrypts under no key (for rejected or rolled-back probes).
 PROBE_PACKET = "fe2:probe:AAAAAAAAAAAAAAAA:AAAA:AAAAAAAAAAAAAAAAAAAAAA"
 
 _pending = {}

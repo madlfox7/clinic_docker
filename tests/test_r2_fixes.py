@@ -445,8 +445,7 @@ def test_registration_mails_once_and_sign_in_waits_for_confirmation():
             for _ in range(2):
                 c.post("/login", data={"email": email, "password": "wrong-password"})
             page = c.post("/login", data={"email": email, "password": REG_PASSWORD})
-            # A right password on an unconfirmed account is a failed sign-in
-            # like any other: 401, the shared text, the counter is not cleared.
+            # Right password on an unconfirmed account: a normal failed sign-in (401, counter kept).
             assert page.status_code == 401 and LOGIN_FAILED in page.text
             assert 'action="/resend-verification"' in page.text
             assert c.get("/me").url.path == "/login"

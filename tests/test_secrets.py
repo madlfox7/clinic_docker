@@ -125,8 +125,7 @@ def test_seed_reads_demo_password_only_from_secret_file():
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert "./secrets/demo_password" in compose
 
-    # Run demo_password() inside the seed image: the mounted file works, and a
-    # missing or empty file fails even when an env variable offers a value.
+    # demo_password() in the seed image: the file works, missing/empty fails even with an env value.
     script = """
 import json, os, tempfile
 import secret_files
@@ -218,8 +217,7 @@ def test_field_key_is_mounted_only_on_api_and_never_leaks():
 
 
 def test_api_refuses_to_start_without_a_valid_field_key():
-    # Import main (the uvicorn app) with a private secrets dir: a missing, empty
-    # or malformed key stops startup, and an env variable is never used instead.
+    # Import main with a private secrets dir: a bad key stops startup, env is never used.
     script = r"""
 import json, os, shutil, subprocess, sys, tempfile
 result = {"uid": os.getuid()}

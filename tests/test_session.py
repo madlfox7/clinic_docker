@@ -47,8 +47,7 @@ def _psql_run(sql: str) -> subprocess.CompletedProcess:
 
 
 def _jar_domain() -> str:
-    # http.cookiejar files cookies from a dotless host name (localhost) under
-    # "<host>.local"; IP addresses and dotted names are kept as they are.
+    # cookiejar files cookies of a dotless host under "<host>.local".
     host = urlparse(BASE).hostname
     try:
         ipaddress.ip_address(host)

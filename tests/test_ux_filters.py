@@ -435,7 +435,7 @@ def test_audit_log_keyset_pages_without_gaps_or_repeats():
         third_link = re.search(r'href="(/admin/audit\?[^"]*before_id=\d+[^"]*)"', second.text)
         third = admin.get(third_link.group(1).replace("&amp;", "&"))
         page3 = _audit_ids(third.text)
-        # A row vanishing between pages is tamper detection now (E6, plan 17 §10).
+        # A row vanishing between pages is tamper detection now.
         assert page1 + page2 + page3 == expected
         assert len(set(page1 + page2 + page3)) == len(expected)
         assert not re.search(r'before_id=\d+', third.text.split("Newest", 1)[-1])
@@ -445,9 +445,7 @@ def test_audit_log_keyset_pages_without_gaps_or_repeats():
         assert PAT_NAME not in full and PAT_PHONE not in full
         patients = admin.get("/admin/audit", params={"target_type": "patient"}).text
         assert PAT_NAME not in patients and PAT_PHONE not in patients
-    # Viewing the journal journals only the view itself (plan 18.3): audit.view by
-    # the admin, target audit_log, target_id = the filter mask (24 type+id, 0 none,
-    # 8 type), at most once per mask in the window; paging and Newest add nothing.
+    # Viewing the journal adds only audit.view with the filter mask, once per mask per window.
     views = _psql(
         "SELECT action || '|' || actor_user_id || '|' || target_type || '|' || target_id "
         f"FROM audit_events WHERE id > {mark} AND action LIKE 'audit.%'"
@@ -494,8 +492,7 @@ class _Setup:
     """Old visit of `patient` on DOC at 10:00 of a free far-future day plus target slots."""
 
     def __init__(self, patient=None, times=("10:00", "12:00", "13:00", "14:00")):
-        # A fresh patient unless one is named: the journal keeps every move, and
-        # PAT would run out of its 3 reschedules a day (plan 17 §9.2 (а)).
+        # A fresh patient by default: PAT would run out of its 3 moves a day.
         self.fresh = patient is None
         if self.fresh:
             self.email, self.patient = create_fresh_patient("move")

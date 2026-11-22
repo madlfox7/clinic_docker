@@ -488,8 +488,7 @@ def test_hsts_and_clinic_page_when_api_is_down():
     stopped = _compose("stop", "api")
     assert stopped.returncode == 0, stopped.stderr
     try:
-        # A stopped container's address may not answer at all: nginx then
-        # waits proxy_connect_timeout (60 s) and answers 504.
+        # A stopped container may not answer: nginx waits 60 s and answers 504.
         with _https_client() as c:
             response = c.get("/login", timeout=100)
         assert response.status_code in (502, 504), response.status_code
@@ -972,8 +971,7 @@ def test_reload_replaces_the_stand_certificate_without_a_restart(tmp_path):
             assert all(oct(f.stat().st_mode & 0o777) == "0o600" for f in backup.iterdir())
         finally:
             if backup is None:
-                # The script failed before or after its own backup: take the
-                # backup it made, if any; without one the live files are untouched.
+                # Failed before or after its backup: restore that backup if there is one.
                 made = sorted(set(tls_live.glob("backup-*")) - backups_before)
                 backup = made[0] if made else None
             if backup is not None and _shas(tls_live) != before:
@@ -1040,8 +1038,7 @@ def test_provided_proxy_serves_only_its_own_name(tmp_path):
         with socket.create_connection((ip, 8443), timeout=5) as raw:
             with context.wrap_socket(raw, server_hostname=PROD_HOST) as tls:
                 assert ("DNS", PROD_HOST) in tls.getpeercert()["subjectAltName"]
-        # A foreign SNI is refused by the server (ssl_reject_handshake: alert
-        # unrecognized_name), before any certificate reaches the client.
+        # A foreign SNI is refused in the handshake (unrecognized_name).
         with pytest.raises(ssl.SSLError) as refused:
             with socket.create_connection((ip, 8443), timeout=5) as raw:
                 context.wrap_socket(raw, server_hostname="other.example")
@@ -1297,8 +1294,7 @@ def test_init_and_tls_check_refuse_what_the_proxy_and_api_refuse(tmp_path, url, 
     env = _tunnel_env(PUBLIC_BASE_URL=url, CLINIC_PUBLIC_TUNNEL=tunnel)
     done = _run_init(root, **env)
     assert done.returncode != 0 and "PUBLIC_BASE_URL" in done.stderr, done.stderr
-    # Refused before anything is written, and the value is not echoed
-    # (user info may carry a password).
+    # Refused before anything is written; the value is not echoed (may hold a password).
     assert not (root / "secrets" / "tls").exists()
     assert "pa55word" not in done.stdout + done.stderr
     # tls-check on a stand that has its secrets (made with a good address).

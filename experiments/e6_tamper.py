@@ -431,7 +431,7 @@ def main() -> int:
     log(f"stand up, head chain={head()[0]} rows={head()[1]}")
     log(f"first --once: {once()}")
 
-    # Б3 control first (П-3c.3)
+    # control run first
     compose("stop", "proxy", "api")
     out = compose("exec", "-T", "audit_anchor", "python", "anchor.py", "--retire", check=False)
     log(f"control: retire rc={out.returncode} {out.stdout.strip()}")

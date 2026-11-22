@@ -2970,9 +2970,7 @@ def test_visit_notes_keep_medical_text_off_appointment_status():
 			"""
 		) == "2"
 
-		# The database accepts only encrypted packets: plaintext of any length,
-		# including 5001 characters, is rejected. The 4000-character limit on the
-		# plaintext itself is enforced by the api below.
+		# The DB accepts only encrypted packets; the 4000-char plaintext limit is in the api.
 		for (table, source_id), (label, value) in (
 			(pair, case)
 			for pair in (("visit_notes", created["note_a_id"]), ("prescriptions", created["note_a_id"]))
@@ -3235,8 +3233,7 @@ def test_registrar_day_list_doctor_calendar_and_time_off_approval():
 			)
 			assert "cancelled" in registrar_cancelled.text
 
-			# Rejected request uses a non-overlapping day so both pending
-			# submissions succeed under the overlap guard.
+			# Non-overlapping day for the rejected request, so both submissions succeed.
 			rejected_day = psql("SELECT CURRENT_DATE + 400")
 			for comment, day in (
 				(approved_comment, selected_day),

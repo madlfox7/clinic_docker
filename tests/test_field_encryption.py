@@ -156,8 +156,7 @@ def test_api_migration_binds_legacy_rows_once():
 	}
 	visit = _past_visit(DOC)
 	try:
-		# An older volume holds plaintext rows (before encryption) and fe1 packets
-		# (encrypted, but not bound to their row), written before this check.
+		# Older volumes hold plaintext rows and unbound fe1 packets.
 		_drop_body_check("visit_notes")
 		_drop_body_check("prescriptions")
 		for table, (plain, fe1_text) in legacy.items():
@@ -235,8 +234,7 @@ def test_packet_moved_to_another_row_does_not_decrypt():
 	assert failed.value.reason == "unbound_packet"
 	assert ring.decrypt_legacy("visit_notes", old) == "unbound text"
 
-	# Stand level: a database superuser copies one patient's note packet into
-	# another row of the same table (another visit, and the same visit).
+	# Stand level: a superuser copies one note packet into another row.
 	marker = uuid.uuid4().hex[:10]
 	text_a = f"patient A diagnosis {marker}"
 	text_b = f"patient B diagnosis {marker}"
@@ -397,8 +395,7 @@ def test_rotation_keeps_old_rows_readable_and_writes_new_key_id():
 	with pytest.raises(field_crypto.FieldKeyError):
 		field_crypto.Keyring.from_texts(new_line, "v2:" + os.urandom(32).hex())
 
-	# Stand level: re-encrypt real rows with a new current key inside the api,
-	# through the same SQL functions as the startup migration, then roll back.
+	# Stand level: re-encrypt real rows with a new key inside the api, then roll back.
 	marker = uuid.uuid4().hex[:10]
 	visit = _past_visit(DOC)
 	try:

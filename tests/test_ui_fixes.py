@@ -74,8 +74,7 @@ def test_week_grid_only_from_lg_and_day_list_below():
 
 
 # --- guest "Book" -> login -> that doctor's slots (item 4) -------------------
-# Only ?doctor=<int> is supported. The server builds the slots path itself; a free-form
-# "next" is never read, and every bad value ends at the role's default page (/me).
+# Only ?doctor=<int>; bad values end at /me, a free-form "next" is never read.
 
 PAT = "pat@clinic.local"
 DOC = "doc@clinic.local"
@@ -211,8 +210,7 @@ def test_blocked_patient_with_doctor_value_stays_logged_out():
 
 
 # --- logout confirmation -----------------------------------------------------
-# Every logout form (nav, admin <details>, mobile menu, already-logged-in login
-# page) asks before submitting. Cancel is handled in app.js via data-confirm.
+# Every logout form asks first (data-confirm in app.js).
 
 LOGOUT_CONFIRM = "Log out?"
 
