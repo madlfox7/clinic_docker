@@ -1,9 +1,6 @@
 #!/bin/sh
-# Runs from /docker-entrypoint.d before nginx starts. Turns the proxy
-# environment into small nginx snippets under /tmp/nginx/clinic (the rest of
-# the file system is read-only). Any bad value stops the container: the
-# official entrypoint runs with `set -e`, and a missing snippet makes nginx
-# refuse to start, so this fails closed.
+# Runs before nginx: turns the proxy env into snippets in /tmp/nginx/clinic.
+# Any bad value stops the container (fail closed).
 set -eu
 
 OUT=/tmp/nginx/clinic
@@ -100,8 +97,7 @@ case $host in
 esac
 if [ "$mode" = local ]; then
     if [ "$tunnel" = 1 ]; then
-        # The public domain of the tunnel on the default port; the tunnel
-        # itself connects to https://localhost:<published port>.
+        # Tunnel: the public domain on the default port.
         [ -z "$rest" ] || [ "$rest" = ":443" ] || fail "CLINIC_PUBLIC_TUNNEL=1 needs PUBLIC_BASE_URL without a port (443)"
         [ -z "$host_is_ip" ] || fail "CLINIC_PUBLIC_TUNNEL=1 needs a domain name in PUBLIC_BASE_URL, not an IP address"
         case $host in
@@ -143,8 +139,7 @@ mkdir -p "$OUT"
 printf 'return 308 %s$request_uri;\n' "$origin" > "$OUT/redirect.conf"
 printf 'add_header Strict-Transport-Security "max-age=%s" always;\n' "$max_age" > "$OUT/hsts.conf"
 if [ "$mode" = provided ]; then
-    # Only the name from PUBLIC_BASE_URL is served; any other Host gets the
-    # connection closed (444) and any other SNI a rejected handshake.
+    # Only the PUBLIC_BASE_URL host is served; others get 444 or a rejected handshake.
     printf 'server_name %s;\n' "$host" > "$OUT/server_name.conf"
     cat > "$OUT/default_servers.conf" <<'DEFAULT_SERVERS'
 server {

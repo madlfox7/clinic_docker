@@ -1,7 +1,5 @@
 #!/usr/bin/env sh
-# Rotate the medical field encryption key without losing older rows.
-# The current key moves to secrets/field_encryption_previous_keys (still used
-# for reading), and a new key with a new key_id becomes current for writes.
+# Rotate the medical field key; the old one stays in field_encryption_previous_keys for reading.
 # Key values are never printed.
 #
 #   ./scripts/rotate_field_key.sh [new_key_id]   # default: v<N+1>
@@ -36,8 +34,7 @@ if [ "$new_id" = "$current_id" ] || grep -q "^$new_id:" "$previous"; then
   exit 1
 fi
 
-# Keep the old key for reading first, then replace the current key in place
-# (same file, so its permissions and ACL stay).
+# Keep the old key first, then replace the current one in place (keeps mode and ACL).
 { printf '\n'; cat "$key"; printf '\n'; } >> "$previous"
 printf '%s:%s' "$new_id" "$(openssl rand -hex 32)" > "$key"
 ./scripts/init_secrets.sh >/dev/null

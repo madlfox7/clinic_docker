@@ -1,20 +1,9 @@
 #!/usr/bin/env sh
 # Public demo of the local stand through ngrok (make ngrok / make ngrok-off).
-#   scripts/ngrok_demo.sh on    start the stand with the tunnel address, then
-#                               run ngrok in the foreground (Ctrl+C closes the
-#                               tunnel; the stand keeps running)
-#   scripts/ngrok_demo.sh off   start the stand again with the .env settings
-#                               (tunnel off): links and the 308 go to localhost
-# NGROK_DOMAIN (environment or .env) is the reserved ngrok domain, for example
-# outspoken-wiry-fabric.ngrok-free.dev. The authtoken stays in ngrok's own
-# config (ngrok config add-authtoken) or NGROK_AUTHTOKEN; it is never read
-# into this script, stored in the repository or printed.
-# The settings go to `make start` through the environment, which beats .env
-# for init_secrets.sh (env_or_dotenv) and for Compose interpolation; .env is
-# not edited. COMPOSE, MAKE and PYTHON come from the Makefile.
-# Exit codes: 0 done (or ngrok closed with Ctrl+C), 1 a configuration error
-# (tls_fail: domain, ngrok, ports, the address in the containers), 2 usage;
-# otherwise ngrok's own code. make ngrok itself reports 2 for any failure.
+#   scripts/ngrok_demo.sh on    start with the tunnel address, run ngrok (Ctrl+C closes it)
+#   scripts/ngrok_demo.sh off   start again with the .env settings (tunnel off)
+# NGROK_DOMAIN (env or .env) is the reserved domain; the authtoken is never read or printed here.
+# Exit codes: 0 ok, 1 config error, 2 usage, else ngrok's own code.
 set -eu
 umask 077
 cd "$(dirname "$0")/.."
@@ -25,9 +14,7 @@ COMPOSE="${COMPOSE:-docker compose}"
 MAKE="${MAKE:-make}"
 PYTHON="${PYTHON:-python3}"
 
-# The published HTTPS port of the proxy (container 8443) as Compose will use
-# it, override files and environment included; the tunnel must go there, the
-# HTTP port only answers with a 308 to PUBLIC_BASE_URL (a loop).
+# Published HTTPS port of the proxy; the HTTP port only answers 308 (a loop).
 proxy_https_port() {
   $COMPOSE config --format json | "$PYTHON" -c '
 import json, sys
@@ -43,10 +30,7 @@ print(ports[0]["published"])
 '
 }
 
-# What the running stand actually uses. `sudo docker compose` (COMPOSE="sudo
-# ...") drops PUBLIC_BASE_URL and CLINIC_PUBLIC_TUNNEL from the environment,
-# so the containers would keep the .env address while the tunnel points at
-# them. Only these two non-secret variables are read, by name.
+# What the running stand really uses (sudo drops env vars); only these two non-secret ones are read.
 effective_value() {
   $COMPOSE exec -T "$1" printenv "$2" 2>/dev/null | tr -d '\r' | tail -n 1
 }
@@ -90,8 +74,7 @@ ngrok_on() {
     tls_fail "ngrok config check failed; run: ngrok config add-authtoken <token from the ngrok dashboard>"
   fi
   if [ -z "${NGROK_AUTHTOKEN:-}" ]; then
-    # Only whether an authtoken line exists is checked; its value is not read
-    # into a variable or printed.
+    # Only checks that an authtoken line exists; the value is never read.
     config_file="$(printf '%s\n' "$check_out" | sed -n 's/^Valid configuration file at //p' | tail -n 1)"
     if [ -z "$config_file" ] || ! [ -f "$config_file" ] \
       || ! grep -Eq '^[[:space:]]*authtoken:[[:space:]]*[^[:space:]#"'"'"']' "$config_file"; then
