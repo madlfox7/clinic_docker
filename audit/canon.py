@@ -52,8 +52,7 @@ def canon_v1(row: dict) -> bytes:
     return b"".join(parts)
 
 
-# The one place that names the hash algorithm on the Python side (v1: SHA-256);
-# the SQL side is audit_row_hash_v1 / audit_genesis_hash_v1 in db/init.sql.
+# The only place naming the hash (v1: SHA-256); SQL side: audit_row_hash_v1 in db/init.sql.
 def _digest(data: bytes) -> bytes:
     return hashlib.sha256(data).digest()
 

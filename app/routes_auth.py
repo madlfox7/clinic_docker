@@ -71,8 +71,7 @@ DEFAULT_REGISTRATION_PASSWORDS = {
 }
 SAME_PASSWORD_ERROR = "Choose a password different from your current one."
 EDGE_SPACE_ERROR = "Password must not start or end with a space."
-# One answer for every failed sign-in (unknown email, wrong password, blocked
-# or unconfirmed account), so the login form does not tell who is registered.
+# One answer for every failed sign-in, so the form doesn't reveal who is registered.
 LOGIN_FAILED = "Invalid email or password. If you have just registered, confirm your email first."
 
 
@@ -390,8 +389,7 @@ def register(
             **keep,
         )
 
-    # Rate limit before bcrypt and register_patient, the same for a new and an
-    # existing email. A database failure here fails closed (503).
+    # Rate limit before bcrypt, same for new and existing emails; DB error -> 503.
     try:
         conn = db()
         try:
@@ -440,17 +438,14 @@ def register(
         return _register_page(
             request, "Check the registration details.", 400, normalized_email, **keep
         )
-    # The same answer for a new and an existing email (always a redirect): the owner of an
-    # existing account gets a notice instead of a confirmation link. A new
-    # account, profile and token stay even if the mail fails.
+    # Same answer for new and existing emails; an existing owner gets a notice instead of a link.
     try:
         if outcome == "created":
             send_email_verification(normalized_email, clean_name, token)
         else:
             send_existing_account_notice(normalized_email)
     except Exception as exc:
-        # One line for both branches, no stack: a traceback would name the
-        # mail function (new or taken email), SMTPRecipientsRefused the address.
+        # One line, no traceback: it would reveal the branch and the address.
         log.warning("could not send registration email (%s)", type(exc).__name__)
         return RedirectResponse("/login?registered=1&mail=failed", status_code=303)
     return RedirectResponse("/login?registered=1", status_code=303)

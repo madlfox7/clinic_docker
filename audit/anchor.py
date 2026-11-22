@@ -48,11 +48,10 @@ import verify_audit
 ANCHOR_DIR = Path(os.environ.get("CLINIC_AUDIT_ANCHOR_PATH", "/anchors"))
 KEY_FILE = os.environ.get("CLINIC_AUDIT_ANCHOR_KEY_FILE", "/run/secrets/audit_anchor_key")
 STATUS_FILE = Path(os.environ.get("CLINIC_AUDIT_STATUS_FILE", "/tmp/audit_anchor_status.json"))
-# Public status for the api (mounted read-only there): plan 18.1.
+# Public status for the api (read-only there).
 PUBLIC_STATUS_DIR = Path(os.environ.get("CLINIC_AUDIT_PUBLIC_STATUS_DIR", "/status"))
 PUBLIC_STATUS_NAME = "status.json"
-# The problem types the public status may carry (plan 18 §5); anything else
-# is written as "unknown", which the banner shows as broken.
+# Allowed problem types in the public status; anything else becomes "unknown" (red).
 PROBLEM_TYPES = (
     "gap", "hash_version", "prev_hash", "row_hash", "anchor_mismatch", "truncated", "head",
     "head_missing", "trigger_mode", "registry_missing", "registry_format", "registry_mac",
@@ -256,8 +255,7 @@ def describe_error(exc: BaseException) -> str:
     if isinstance(exc, OSError):
         if exc.errno is not None:
             text += f" errno={errno.errorcode.get(exc.errno, '?')}({exc.errno})"
-        # the last call in our own code (anchor, chainlib, verify_audit),
-        # not inside pathlib or contextlib
+        # the last frame in our own code, not pathlib/contextlib
         here = os.path.dirname(os.path.abspath(__file__))
         frames = [f for f in traceback.extract_tb(exc.__traceback__)
                   if os.path.dirname(os.path.abspath(f.filename)) == here and f.name != "_named"]
@@ -506,8 +504,7 @@ def retire(key: bytes, force: bool, offline: bool, directory: Path | None = None
             return 0
         switches = state.switched_to.get(current, [])
         if switches and not force and not offline:
-            # chain_replaced not acknowledged by anyone: a plain reset would wipe
-            # the evidence and turn the daemon green again (Securo, 90f093f §2)
+            # unacknowledged chain_replaced: a plain reset would wipe the evidence
             last = switches[-1]
             say(f"BROKEN type=chain_replaced kind={last.switch_kind} old={last.old or '-'} new={current}")
             say("retire refused: the chain was replaced (chain_replaced); "

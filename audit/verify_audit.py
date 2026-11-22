@@ -39,8 +39,7 @@ def check_registry(directory: Path, key: bytes, head: dict, source):
     entries, _ = cl.parse_registry(registry, key)
     warnings, forced, offline = [], 0, 0
     opened, seen_before = {}, set()
-    # A switch stays BROKEN for good; the registry is still read to the end so
-    # that a later forced retire of the replaced chain is shown as a WARN too.
+    # A switch stays BROKEN; read the registry to the end so later forced retires show as WARN.
     switched: cl.Broken | None = None
 
     def broken(kind: str, detail: str) -> cl.Broken:
@@ -136,8 +135,7 @@ def main(argv=None, out=print) -> int:
     args = parser.parse_args(argv)
     raw = os.environ.get("CLINIC_AUDIT_ANCHOR_INTERVAL", "60")
     every = int(raw) if raw.isdigit() else 60
-    # Not BROKEN: nothing was checked. Only the exception type is printed,
-    # never a path content, a password or the key.
+    # Not BROKEN, just unchecked; print only the exception type, never secrets.
     try:
         key = cl.load_key(KEY_FILE)
     except (OSError, ValueError) as exc:

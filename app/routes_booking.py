@@ -29,9 +29,7 @@ from field_crypto import decrypt_body
 from mailer import deliver_appointment_emails
 from routes_auth import _login_doctor_id, _normalize_registration_email, require_user
 
-# Two-key advisory locks: (class, patient id); same key in rls.sql
-# (record_appointment_reschedule). Booking and rescheduling of one patient
-# serialize on it; the int4 pair space is apart from hashtextextended keys.
+# Advisory lock (class, patient id), same key as in rls.sql: one booking/move per patient at a time.
 PATIENT_LOCK_CLASS = 1
 
 
@@ -701,8 +699,7 @@ def cancel_appointment(request: Request, appointment_id: str):
             conn.close()
             return RedirectResponse("/my?cancel_error=1", status_code=303)
         if not before_deadline:
-            # Own, scheduled and still ahead, but inside the change deadline
-            # (the patient UPDATE policy would refuse it anyway).
+            # Own, scheduled and ahead, but past the change deadline.
             cur.close()
             conn.close()
             return RedirectResponse("/my?cancel_error=too_late", status_code=303)
@@ -1096,13 +1093,10 @@ def doctor_appointments(request: Request):
     )
 
 
-# --- Reschedule (14_ux_filters.md п. 5) ---------------------------------------
-# Same doctor and service only. One transaction under db_as(user): the old visit
-# is cancelled first, then the new slot is checked and inserted (Б1), the journal
-# function checks the pair again before COMMIT (Б3). No new grants (Б4).
+# --- Reschedule ---------------------------------------------------------------
+# Same doctor and service; one transaction: cancel the old visit, then check and insert the new one.
 
-# Moves a patient may make in 24 hours (registrars are not limited); the same
-# number is in record_appointment_reschedule in rls.sql.
+# Patient moves per 24 h (registrars unlimited); same number in rls.sql.
 RESCHEDULE_DAILY_LIMIT = 3
 
 RESCHEDULE_ERRORS = (
@@ -1207,8 +1201,7 @@ def reschedule_form(request: Request, appointment_id: str):
             )
             row = cur.fetchone()
             patient = {"email": row[0], "blocked": row[1], "full_name": row[2]}
-        # Free slots of the same doctor and service. A slot that only overlaps the
-        # visit being moved counts as free: the move cancels it first (Б1).
+        # Free slots of the same doctor and service; overlapping the visit being moved is fine.
         cur.execute(
             """
             SELECT s.id, s.starts_at,
@@ -1312,11 +1305,7 @@ def reschedule_appointment(
     conn = db_as(user)
     cur = conn.cursor()
     try:
-        # 1. owner of the visit, without a lock (patients: own visits only).
-        # The patient deadline is checked here, before the advisory lock and the
-        # daily limit: inside the deadline the UPDATE policy also hides the row
-        # from SELECT ... FOR UPDATE in step 3, so it could not be told apart
-        # there. too_late is only ever given for an own open visit.
+        # 1. owner of the visit, no lock; deadline checked here (later RLS just hides the row).
         if role == "patient":
             cur.execute(
                 """
@@ -1413,9 +1402,8 @@ def reschedule_appointment(
             conn.rollback()
             return _reschedule_error(appointment_id, "unavailable")
 
-        # No SAVEPOINT before record_appointment_reschedule: it checks that both
-        # rows were written by this transaction (xmin).
-        # 6. cancel the old visit first, so its own time and buffer are free (Б1)
+        # No SAVEPOINT: record_appointment_reschedule checks both rows came from this transaction.
+        # 6. cancel the old visit first, so its own time and buffer are free
         cur.execute(
             """
             UPDATE appointments

@@ -92,9 +92,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
   REVOKE ALL ON SEQUENCES FROM clinic_api;
 
--- Audit chain reader for the audit_anchor service and verify_audit (plan 17
--- §8.1): reads the journal and its head, nothing else, writes nothing. The
--- password comes from the audit_db_password secret (set_auditor_password.sql).
+-- Audit chain reader (audit_anchor, verify_audit): read-only journal and head; password from audit_db_password.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'clinic_auditor') THEN

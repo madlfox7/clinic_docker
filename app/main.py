@@ -78,8 +78,7 @@ for _logger_name in ("uvicorn.access", "uvicorn", "uvicorn.error"):
 
 
 app = FastAPI(dependencies=[Depends(verify_csrf)])
-# Cookie lifetime equals the absolute session limit; the server also checks
-# iat/seen in load_session_user. Cookie name stays "session".
+# Cookie lifetime = absolute session limit; the server checks iat/seen too.
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,

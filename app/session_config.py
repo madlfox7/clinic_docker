@@ -14,8 +14,7 @@ IDLE_FALLBACK_MINUTES = 30
 # Same range as the clinic_settings_session_idle_check constraint.
 IDLE_MIN = 5
 IDLE_MAX = 120
-# Patient cancel/reschedule deadline in hours.
-# Same range as clinic_settings_change_deadline_check.
+# Patient cancel/reschedule deadline in hours (same range as the DB check).
 DEADLINE_MIN = 0
 DEADLINE_MAX = 48
 # "seen" is rewritten (and the cookie re-sent) at most once a minute.

@@ -72,9 +72,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.doctor_patients(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.doctor_patients(integer) TO app_doctor;
 
--- identities on the doctor's own visits, cancelled ones included (schedule labels only).
--- This is the only way a doctor reads a patient's name and phone: app_doctor has
--- no grant on patient_profiles.
+-- Doctor sees patient names/phones only on own visits (no grant on patient_profiles).
 DROP FUNCTION IF EXISTS public.doctor_visit_patients(integer);
 CREATE FUNCTION public.doctor_visit_patients(doc_user_id int)
 RETURNS TABLE (id int, email text, blocked boolean, full_name text, phone text)
@@ -329,17 +327,8 @@ BEGIN
 END;
 $function$;
 
--- Plan 18.3: views of the admin journal (/admin/audit) are journaled too, as
--- audit.view by the admin, target audit_log, target_id = the bit mask of the
--- filters used (1 action, 2 actor_role, 4 actor, 8 target_type, 16 target_id,
--- 32 from, 64 to). Never a filter value (no email, no id, no date, no hash).
--- The same mask by the same admin is written again only after the window
--- (audit_view_window) since the last written one, so F5 adds at most one row
--- per window and a new set of filters is always written. The journal itself
--- is the dedup state; the advisory lock serialises one admin with himself
--- (lock order: advisory lock, then the chain head on INSERT).
--- The window is a constant here, not a parameter: the api cannot change it.
--- STABLE, not IMMUTABLE, so a replaced value is not kept in a cached plan.
+-- audit.view: views of /admin/audit are journaled with the filter bit mask, never the values.
+-- The same mask is written again only after audit_view_window (a constant the api can't change).
 CREATE OR REPLACE FUNCTION public.audit_view_window()
 RETURNS interval
 LANGUAGE sql
@@ -393,11 +382,7 @@ BEGIN
 END;
 $function$;
 
--- Sign-in journal (auth.*), called only from the SECURITY DEFINER auth
--- functions below. One INSERT per call; auth.rate_limited is written at most
--- once per 15 minutes for the same reason, source and account. A journal error
--- never changes the answer to the client: it is reported as a server warning
--- (no email, password or token in it) and the sign-in goes on.
+-- Sign-in journal, called only from the DEFINER auth functions; a journal error never changes the answer.
 CREATE OR REPLACE FUNCTION public.record_auth_event(
   event_action text,
   event_user_id integer,
@@ -1393,7 +1378,7 @@ GRANT EXECUTE ON FUNCTION public.is_valid_free_slot(
 ) TO app_patient, app_registrar;
 GRANT EXECUTE ON FUNCTION public.record_audit_event(text, text, integer)
   TO app_patient, app_doctor, app_registrar, app_admin;
--- audit.view (plan 18.3): admins only; audit_view_window is not granted to anyone.
+-- audit.view: admins only; audit_view_window is granted to nobody.
 GRANT EXECUTE ON FUNCTION public.record_audit_view(integer) TO app_admin;
 REVOKE ALL ON FUNCTION public.admin_request_password_reset(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_request_password_reset(integer) TO app_admin;
@@ -2043,10 +2028,7 @@ WHERE email IS DISTINCT FROM lower(btrim(email));
 
 DROP POLICY IF EXISTS patient_appointments ON public.appointments;
 DROP POLICY IF EXISTS doctor_appointments ON public.appointments;
--- The moment after which a patient can no longer cancel or move a visit:
--- clinic local time (starts_at is TIMESTAMP without zone, so the session
--- TimeZone must not matter) plus the admin-set deadline. NULL (no settings
--- row) makes every comparison NULL, so the patient UPDATE policy fails closed.
+-- Patient change cutoff: clinic local time + deadline; no settings row -> fail closed.
 CREATE OR REPLACE FUNCTION public.patient_change_cutoff()
 RETURNS timestamp
 LANGUAGE sql
@@ -2101,8 +2083,7 @@ CREATE POLICY appointments_patient_update ON public.appointments
   USING (
     patient_user_id = current_setting('app.user_id', true)::int
     AND status = 'scheduled'
-    -- Patients cancel or move a visit only before the change deadline. This
-    -- also filters SELECT ... FOR UPDATE, so the app checks the deadline first.
+    -- Patients cancel or move only before the deadline (this filters FOR UPDATE too).
     AND starts_at > public.patient_change_cutoff()
     AND public.current_patient_is_active()
   )
@@ -2574,8 +2555,7 @@ REVOKE ALL ON FUNCTION public.revoke_own_sessions() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.revoke_own_sessions()
   TO app_patient, app_doctor, app_registrar, app_admin;
 
--- Idle or absolute session timeout of the current account. One event per
--- account and reason in 15 minutes, so replaying an expired cookie adds nothing.
+-- Idle/absolute timeout event, once per account and reason in 15 minutes.
 CREATE OR REPLACE FUNCTION public.record_session_expired(
   event_reason text,
   event_source text
@@ -2618,9 +2598,7 @@ REVOKE ALL ON FUNCTION public.record_session_expired(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.record_session_expired(text, text)
   TO app_patient, app_doctor, app_registrar, app_admin;
 
--- The idle timeout changes only here: admin check, range check, update and
--- journal entry with old and new value in one transaction. app_admin has no
--- UPDATE grant on the column, so no change can skip the journal.
+-- The only way to change the idle timeout: checks, update and journal in one transaction.
 CREATE OR REPLACE FUNCTION public.set_session_idle_minutes(new_minutes integer)
 RETURNS integer
 LANGUAGE plpgsql
@@ -2667,10 +2645,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.set_session_idle_minutes(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_session_idle_minutes(integer) TO app_admin;
 
--- The patient change deadline changes only here, written like
--- set_session_idle_minutes: admin check, range check, update and journal entry
--- with old and new value in one transaction; app_admin has no UPDATE grant on
--- the column.
+-- Same for the patient change deadline.
 CREATE OR REPLACE FUNCTION public.set_patient_change_deadline_hours(new_hours integer)
 RETURNS integer
 LANGUAGE plpgsql
@@ -2717,14 +2692,8 @@ $function$;
 REVOKE ALL ON FUNCTION public.set_patient_change_deadline_hours(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_patient_change_deadline_hours(integer) TO app_admin;
 
--- Medical text encryption: the api encrypts plaintext rows left in an older
--- volume, rewrites legacy fe1 packets (not bound to their row) as row-bound
--- fe2 packets, and re-encrypts rows after a key rotation. The key never
--- reaches SQL: these functions only hand out stored values and accept
--- finished fe2 packets. Only the clinic_api login itself (not an app_* role)
--- may call them.
--- The result now carries appointment_id (bound into the packet), so the
--- older signature is dropped first.
+-- Field encryption helpers for the api: hand out stored values, take fe2 packets; the key never reaches SQL.
+-- Only clinic_api may call them. The old signature is dropped first.
 DROP FUNCTION IF EXISTS public.medical_bodies_to_encrypt(text, text, boolean, integer, integer);
 CREATE FUNCTION public.medical_bodies_to_encrypt(
   p_table text,
@@ -2833,10 +2802,7 @@ GRANT EXECUTE ON FUNCTION public.medical_bodies_to_encrypt(text, text, boolean, 
 GRANT EXECUTE ON FUNCTION public.medical_body_replace(text, integer, text, text)
   TO clinic_api;
 
--- Patient name and phone (table in init.sql). FORCE RLS; no grants for
--- app_guest, clinic_api or app_doctor (the doctor reads them only through
--- doctor_visit_patients). Patient and registrar may change only full_name and
--- phone; updated_at is set by the trigger. The admin sees the name, not the phone.
+-- Patient name and phone: FORCE RLS; patient and registrar edit full_name and phone only.
 CREATE OR REPLACE FUNCTION public.touch_patient_profile()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -2854,8 +2820,7 @@ CREATE TRIGGER patient_profiles_touch
   FOR EACH ROW
   EXECUTE FUNCTION public.touch_patient_profile();
 
--- Patients that existed before the table: demo names, otherwise a placeholder
--- the patient is asked to replace on /me.
+-- Older patients: demo names, otherwise a placeholder to fix on /me.
 INSERT INTO public.patient_profiles (user_id, full_name, phone)
 SELECT u.id,
        CASE lower(u.email)
@@ -2919,11 +2884,7 @@ CREATE POLICY patient_profiles_admin_select ON public.patient_profiles
   FOR SELECT TO app_admin
   USING (true);
 
--- Public registration. The role is fixed to patient here, email, name, phone
--- and the bcrypt hash are checked again, and the user (email not confirmed),
--- the profile and a 24-hour confirmation token are written in one transaction.
--- The raw token is returned once. Only app_guest (the role of db_as_guest)
--- may call it.
+-- Public registration: patient, profile and 24 h token in one transaction; only app_guest may call it.
 DROP FUNCTION IF EXISTS public.register_patient(text, text, text, text);
 CREATE FUNCTION public.register_patient(
   candidate_email text,
@@ -2986,11 +2947,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.register_patient(text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.register_patient(text, text, text, text) TO app_guest;
 
--- POST /register, before the password is hashed. Limits: 20 per 15 minutes
--- and 100 per day per source, 5 per day per email. Every accepted attempt
--- counts, whatever the outcome (new, existing or invalid email), so the answer
--- never depends on whether the account exists. Refused attempts are not
--- recorded, so a bot behind the same NAT cannot extend the block.
+-- /register limits: 20/15 min and 100/day per source, 5/day per email; refused attempts aren't stored.
 CREATE OR REPLACE FUNCTION public.note_registration_attempt(
   candidate_email text,
   candidate_source text
@@ -3064,10 +3021,7 @@ AS $function$
   END;
 $function$;
 
--- POST /verify-email: the token is taken atomically (one UPDATE ... RETURNING),
--- then the user row is locked. Success confirms the email, burns every token
--- of the user and journals user.email_verified (ids only). Anything else is
--- the same neutral 'invalid'.
+-- POST /verify-email: take the token atomically, confirm, burn all tokens; anything else is 'invalid'.
 CREATE OR REPLACE FUNCTION public.confirm_email_verification(raw_token text)
 RETURNS text
 LANGUAGE plpgsql
@@ -3130,10 +3084,7 @@ BEGIN
 END;
 $function$;
 
--- POST /resend-verification. Own attempt table: 5 per 15 minutes for the pair
--- email + source, 100 per 15 minutes per source, 10 per day per email. A new
--- token goes out only for an existing, unblocked, unconfirmed patient and
--- burns the older unused ones. The caller always shows the same message.
+-- POST /resend-verification: own limits; a new token only for an unconfirmed patient.
 CREATE OR REPLACE FUNCTION public.request_email_verification(
   candidate_email text,
   candidate_source text
@@ -3231,14 +3182,9 @@ GRANT EXECUTE ON FUNCTION public.email_verification_token_status(text) TO clinic
 GRANT EXECUTE ON FUNCTION public.confirm_email_verification(text) TO clinic_api;
 GRANT EXECUTE ON FUNCTION public.request_email_verification(text, text) TO clinic_api;
 
--- Reschedule (14_ux_filters.md п. 5). The move itself is an ordinary
--- transaction of the patient or registrar (RLS, UPDATE (status) and INSERT
--- grants stay as they are); these two functions only answer "does the visit
--- have medical records" and write the one journal event.
+-- Reschedule: a normal patient/registrar transaction; these two only check records and journal it.
 
--- Whether a visit has notes or prescriptions, without reading the text.
--- Patient: only an own visit (anything else is 42501, so it is no oracle);
--- registrar: any visit (the registrar has no grant on visit_notes).
+-- Does a visit have notes or prescriptions (text not read); patient: own visits only.
 CREATE OR REPLACE FUNCTION public.appointment_has_medical_records(appt_id integer)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -3275,10 +3221,7 @@ REVOKE ALL ON FUNCTION public.appointment_has_medical_records(integer) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.appointment_has_medical_records(integer)
   TO app_patient, app_registrar;
 
--- The single appointment.reschedule event: target_id and new_value are the new
--- visit, old_value the old one, ids only. Written like set_session_idle_minutes
--- (typed columns, not the generic record_audit_event allowlist). It checks the
--- pair again, so a wrong pair raises 42501 and the whole move rolls back.
+-- The appointment.reschedule event; re-checks the pair, a wrong one raises 42501.
 CREATE OR REPLACE FUNCTION public.record_appointment_reschedule(old_id integer, new_id integer)
 RETURNS void
 LANGUAGE plpgsql
