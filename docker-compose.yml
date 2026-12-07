@@ -1,11 +1,19 @@
+# Shared environment bits (YAML anchors); the resolved config is the same as if written out.
+x-tz: &tz
+  TZ: Asia/Yerevan
+  PGTZ: Asia/Yerevan
+
+x-db-client: &db-client
+  PGHOST: db
+  PGDATABASE: ${POSTGRES_DB:-clinic}
+
 services:
   db:
     build:
       context: .
       dockerfile: docker/db/Dockerfile
     environment:
-      TZ: Asia/Yerevan
-      PGTZ: Asia/Yerevan
+      <<: *tz
       POSTGRES_USER: ${POSTGRES_USER:-clinic}
       POSTGRES_DB: ${POSTGRES_DB:-clinic}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
@@ -27,8 +35,7 @@ services:
       context: .
       dockerfile: docker/db/Dockerfile
     environment:
-      TZ: Asia/Yerevan
-      PGTZ: Asia/Yerevan
+      <<: *tz
       POSTGRES_USER: ${POSTGRES_USER:-clinic}
       POSTGRES_DB: ${POSTGRES_DB:-clinic}
     secrets:
@@ -66,11 +73,8 @@ services:
       context: .
       dockerfile: docker/api/Dockerfile
     environment:
-      TZ: Asia/Yerevan
-      PGTZ: Asia/Yerevan
-      PGHOST: db
+      <<: [*tz, *db-client]
       PGUSER: clinic_api
-      PGDATABASE: ${POSTGRES_DB:-clinic}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_FROM: ${SMTP_FROM:-noreply@clinic.local}
@@ -112,11 +116,8 @@ services:
       context: .
       dockerfile: docker/api/Dockerfile
     environment:
-      TZ: Asia/Yerevan
-      PGTZ: Asia/Yerevan
-      PGHOST: db
+      <<: [*tz, *db-client]
       PGUSER: clinic_api
-      PGDATABASE: ${POSTGRES_DB:-clinic}
     secrets:
       - clinic_api_password
       - demo_password
@@ -137,9 +138,8 @@ services:
       dockerfile: docker/audit_anchor/Dockerfile
     environment:
       TZ: Asia/Yerevan
-      PGHOST: db
+      <<: *db-client
       PGUSER: clinic_auditor
-      PGDATABASE: ${POSTGRES_DB:-clinic}
       CLINIC_AUDIT_ANCHOR_INTERVAL: ${CLINIC_AUDIT_ANCHOR_INTERVAL:-60}
       # full check of the whole chain (verify_audit): on start, then every N s
       CLINIC_AUDIT_FULL_CHECK_EVERY: ${CLINIC_AUDIT_FULL_CHECK_EVERY:-600}
@@ -179,9 +179,8 @@ services:
       dockerfile: docker/audit_anchor/Dockerfile
     environment:
       TZ: Asia/Yerevan
-      PGHOST: db
+      <<: *db-client
       PGUSER: clinic_auditor
-      PGDATABASE: ${POSTGRES_DB:-clinic}
     secrets:
       - audit_db_password
       - audit_anchor_key
