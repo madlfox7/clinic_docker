@@ -1,5 +1,5 @@
 # Optional HTTP-01 webroot (provided mode, CLINIC_ACME_WEBROOT=true):
-#   docker compose -f docker-compose.yml -f docker-compose.acme.yml up -d
+#   docker compose -f docker-compose.yml -f config/acme.yml up -d
 services:
   proxy:
     volumes:

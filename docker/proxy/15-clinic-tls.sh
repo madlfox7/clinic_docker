@@ -159,7 +159,7 @@ server {
 }
 DEFAULT_SERVERS
     if [ "$acme" = true ]; then
-        # Webroot mounted read-only by docker-compose.acme.yml; everything else on HTTP is 308.
+        # Webroot mounted read-only by config/acme.yml; everything else on HTTP is 308.
         cat > "$OUT/acme.conf" <<'ACME'
 location ^~ /.well-known/acme-challenge/ {
     include /etc/nginx/clinic/security_headers.conf;
