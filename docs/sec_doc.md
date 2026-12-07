@@ -82,7 +82,7 @@ git grep -n "<значение секрета>"                                 
 
 | Контроль | Где | Проверка |
 |---|---|---|
-| TLS 1.2/1.3, свой CA с `nameConstraints` и `serverAuth` (local) или своя цепочка (provided) | `scripts/init_secrets.sh`, `scripts/tls_lib.sh`, `docker/proxy/` | `make tls-check`, `tests/test_tls.py` |
+| TLS 1.2/1.3, свой CA с `nameConstraints` и `serverAuth` (local) или своя цепочка (provided) | `scripts/init_secrets.sh`, `scripts/tls_lib.sh`, `docker/proxy/` | `python3 scripts/stack.py tls-check`, `tests/test_tls.py` |
 | HTTP → HTTPS 308 на `PUBLIC_BASE_URL`, HSTS | nginx (`docker/proxy/`) | `tests/test_tls.py` |
 | Cookie `Secure`, `api` не стартует без `https://` в `PUBLIC_BASE_URL` | `app/` | `tests/test_tls.py`, `tests/test_session.py` |
 | Журнал только дописывается (UPDATE/DELETE/TRUNCATE запрещены и суперпользователю) | `db/init.sql` (триггеры `ENABLE ALWAYS`) | `tests/test_audit_chain.py` |
