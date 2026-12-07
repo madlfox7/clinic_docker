@@ -18,7 +18,7 @@ ids only, never text, packets or key material.
 import sys
 
 from db import db
-from field_crypto import (
+from security.field_crypto import (
     MEDICAL_TABLES,
     FieldDecryptError,
     Keyring,

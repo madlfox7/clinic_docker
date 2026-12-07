@@ -11,5 +11,5 @@ COPY --chown=app:app app/ .
 EXPOSE 8000
 USER app
 # Encrypt leftover plaintext, then serve (both need the field key, api only).
-# uvicorn doesn't trust forwarded headers; app/trusted_proxy.py checks the peer.
+# uvicorn doesn't trust forwarded headers; app/security/trusted_proxy.py checks the peer.
 CMD ["sh", "-c", "python -m migrate_medical_fields && exec uvicorn main:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]

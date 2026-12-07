@@ -30,7 +30,7 @@ from db import (
     templates,
     within_length,
 )
-from client_ip import client_ip
+from security.client_ip import client_ip
 from date_filters import clean_search, escape_like
 from public_url import public_base_url
 from mailer import (

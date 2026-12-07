@@ -22,7 +22,7 @@ from date_filters import (
     range_bounds,
     url_with,
 )
-from field_crypto import decrypt_body
+from security.field_crypto import decrypt_body
 from mailer import deliver_appointment_emails
 from routes_auth import _login_doctor_id, _normalize_registration_email, require_user
 

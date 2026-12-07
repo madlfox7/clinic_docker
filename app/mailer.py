@@ -4,7 +4,7 @@ import smtplib
 from email.message import EmailMessage
 
 from public_url import public_base_url
-from secret_files import read_secret
+from security.secret_files import read_secret
 
 log = logging.getLogger("clinic.mail")
 

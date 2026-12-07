@@ -7,7 +7,7 @@ import ipaddress
 import os
 import re
 
-from session_config import HTTPS_ONLY
+from security.session_config import HTTPS_ONLY
 
 DEFAULT = "https://localhost:8450"
 _HOST_NAME = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")

@@ -10,7 +10,7 @@ appointment id, so a packet cannot be relabelled to another key or moved to
 another row (of the same or the other table): it then fails to decrypt.
 
 Legacy fe1 packets (bound to table and key id only) are never shown: only
-migrate_medical_fields decrypts them, once, to rewrite them as fe2.
+cli/migrate_medical_fields decrypts them, once, to rewrite them as fe2.
 
 Key files (Docker secrets, api only):
   field_encryption_key            one line "<key_id>:<64 hex chars>", the key for new writes
@@ -205,7 +205,7 @@ _keyring = None
 
 def load_keyring() -> Keyring:
     """Read both key secrets. No env fallback, no default key."""
-    from secret_files import read_secret
+    from security.secret_files import read_secret
 
     return Keyring.from_texts(
         read_secret(CURRENT_KEY_SECRET), read_secret(PREVIOUS_KEYS_SECRET)

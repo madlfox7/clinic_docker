@@ -9,14 +9,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from csrf import CSRF_ERROR_DETAIL, verify_csrf
+from security.csrf import CSRF_ERROR_DETAIL, verify_csrf
 from db import load_session_user, log, templates
-from field_crypto import FieldDecryptError, init_keyring
+from security.field_crypto import FieldDecryptError, init_keyring
 import public_url  # noqa: F401 (checks PUBLIC_BASE_URL at startup)
-from secret_files import read_secret
-from session_config import ABSOLUTE_SECONDS, HTTPS_ONLY, SAME_SITE
+from security.secret_files import read_secret
+from security.session_config import ABSOLUTE_SECONDS, HTTPS_ONLY, SAME_SITE
 from static_assets import STATIC_DIR
-from trusted_proxy import TrustedProxyMiddleware
+from security.trusted_proxy import TrustedProxyMiddleware
 from admin.routes import router as admin_router
 from routes_auth import router as auth_router
 from routes_booking import router as booking_router

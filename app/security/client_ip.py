@@ -2,7 +2,7 @@ import ipaddress
 
 from fastapi import Request
 
-from trusted_proxy import SCOPE_KEY
+from security.trusted_proxy import SCOPE_KEY
 
 
 def client_ip(request: Request) -> str:
