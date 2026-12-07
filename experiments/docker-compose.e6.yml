@@ -1,4 +1,4 @@
-# Disposable E6 stand; experiments/e6_tamper.py builds the commands.
+# Disposable E6 stand; experiments/e6_tamper.py builds the commands (-f docker-compose.yml -f experiments/docker-compose.e6.yml).
 # The explicit -f list keeps docker-compose.override.yml out.
 services:
   mailpit:

@@ -1,11 +1,11 @@
 # E6: обнаружение подделки журнала аудита (план 17, §10.1, A10)
 
 16.11.2026, 19:10–19:16 (Asia/Yerevan, UTC+4); база HEAD `8f8f312` (коммиты 7–11 части B). Скрипт: `experiments/e6_tamper.py --disposable-stand e6 --perf 100000`; seed `1794841837`.
-Лог: `experiments/e6_20261116-1910.log`; JSON `experiments/e6_20261116-1910.json` содержит только seq/id/тип, без секретов и содержимого событий.
+Лог: `experiments/raw/e6_20261116-1910.log`; JSON `experiments/raw/e6_20261116-1910.json` содержит только seq/id/тип, без секретов и содержимого событий.
 
 ## Стенд
 
-- Запуск: `docker compose --env-file .env.e6 -p e6 -f docker-compose.yml -f docker-compose.e6.yml`. Явные `-f` исключают локальный `docker-compose.override.yml`; команды собирает `compose()`.
+- Запуск: `docker compose --env-file .env.e6 -p e6 -f docker-compose.yml -f experiments/docker-compose.e6.yml`. Явные `-f` исключают локальный `docker-compose.override.yml`; команды собирает `compose()`.
 - HTTP 8086, HTTPS 8456, Mailpit 8030 / SMTP 1030 на `127.0.0.1`; `ss -ltn` и `docker ps` подтвердили, что порты свободны. Fixer (8082/8452) и Planera (8083/8453) не затрагивались.
 - До первой Docker-команды проверяются `--disposable-stand e6`, `CLINIC_AUDIT_ANCHOR_DIR` из `.env.e6` (не `./audit_anchors` и не внутри него) и порты; чужие порты запрещены.
 - До первого `up` `scripts/init_secrets.sh` создал `./audit_anchors_e6/20261116-1910` с правами `700` и ACL `u:10002:rwx`. `getfacl` возвращает код ≠ 0 без ACL или при запуске не от root. Каталог оставлен приложением к отчёту, в `.gitignore`, не в Git.

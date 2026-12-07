@@ -81,7 +81,7 @@ def guard(env_path: Path) -> None:
         port = int(env_file_value(env_path, name) or 0)
         if port in FORBIDDEN_PORTS or not port:
             raise SystemExit(f"guard: {name}={port} belongs to another stand")
-    mail = (ROOT / "docker-compose.e6.yml").read_text()
+    mail = (ROOT / "experiments" / "docker-compose.e6.yml").read_text()
     for port in re.findall(r"127\.0\.0\.1:(\d+):", mail):
         if int(port) in FORBIDDEN_PORTS:
             raise SystemExit(f"guard: mailpit port {port} belongs to another stand")
@@ -99,7 +99,7 @@ def ports_free() -> None:
 
 def compose(*args, check=True, timeout=900, quiet=False) -> subprocess.CompletedProcess:
     cmd = ["docker", "compose", "--env-file", ".env.e6", "-p", PROJECT,
-           "-f", "docker-compose.yml", "-f", "docker-compose.e6.yml", *args]
+           "-f", "docker-compose.yml", "-f", "experiments/docker-compose.e6.yml", *args]
     done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
     if check and done.returncode != 0:
         raise RuntimeError(f"compose {' '.join(args[:3])} failed: {done.stderr[-1500:]}")
@@ -412,7 +412,7 @@ def main() -> int:
     (ROOT / ".env.e6").write_text("\n".join(env) + "\n")
     guard(ROOT / ".env.e6")
     os.environ.update(COMPOSE_PROJECT_NAME=PROJECT, COMPOSE_ENV_FILES=".env.e6",
-                      COMPOSE_FILE="docker-compose.yml:docker-compose.e6.yml")
+                      COMPOSE_FILE="docker-compose.yml:experiments/docker-compose.e6.yml")
     ports_free()
     done = subprocess.run(["sh", "scripts/init_secrets.sh"], cwd=ROOT, capture_output=True, text=True)
     if done.returncode != 0:
@@ -422,7 +422,7 @@ def main() -> int:
                           capture_output=True, text=True)
     if made.returncode != 0:
         raise SystemExit(f"cannot create the e6 anchor volume: {made.stderr.strip()}")
-    LOG_PATH = ROOT / "experiments" / f"e6_{stamp}.log"
+    LOG_PATH = ROOT / "experiments" / "raw" / f"e6_{stamp}.log"
     report: dict = {"seed": seed, "stamp": stamp, "anchor_volume": anchor_volume_name, "ports": PORTS}
     log(f"E6 start seed={seed} anchors={anchor_volume_name} ports={PORTS}")
 
@@ -456,7 +456,7 @@ def main() -> int:
 
     # e6-only checks of tests/test_audit_chain.py on this stand
     test_env = dict(os.environ, COMPOSE_PROJECT_NAME=PROJECT, COMPOSE_ENV_FILES=".env.e6",
-                    COMPOSE_FILE="docker-compose.yml:docker-compose.e6.yml",
+                    COMPOSE_FILE="docker-compose.yml:experiments/docker-compose.e6.yml",
                     CLINIC_AUDIT_ANCHOR_VOLUME=anchor_volume_name, CLINIC_TEST_BASE=f"https://localhost:{PORTS['https']}",
                     CLINIC_MAILPIT=f"http://127.0.0.1:{PORTS['mail_ui']}",
                     SSL_CERT_FILE=str(ROOT / "secrets" / "tls" / "ca.crt"))
@@ -520,7 +520,7 @@ def main() -> int:
         log("pytest e6-only failures: " + " | ".join(l for l in pt.stdout.splitlines() if l.startswith(("E ", "FAILED"))))
     log(f"pytest e6-only (missing head stops migrate): {report['pytest_missing_head']}")
 
-    (ROOT / "experiments" / f"e6_{stamp}.json").write_text(json.dumps(report, indent=2, default=str))
+    (ROOT / "experiments" / "raw" / f"e6_{stamp}.json").write_text(json.dumps(report, indent=2, default=str))
     if not args.keep:
         compose("down", "-v", "--remove-orphans")
         log("stand e6 removed (down -v); anchor directory kept")
