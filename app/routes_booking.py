@@ -7,15 +7,12 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
 from db import (
-    MAX_EMAIL_LENGTH,
-    contains_nul,
     db_as,
     load_appointment_notice,
     log,
     parse_strict_int,
     record_audit_event,
     templates,
-    within_length,
 )
 from date_filters import (
     calendar_state,
