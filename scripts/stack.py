@@ -46,7 +46,17 @@ ANON_VOLUME = re.compile(r"[0-9a-f]{64}")
 
 
 class Stop(Exception):
-    """Stop with exit code 1; the message is already printed."""
+    """Stop with an exit code (1 by default); the message is already printed."""
+
+    def __init__(self, code=1):
+        super().__init__(code)
+        self.code = code
+
+
+def child_failed(done):
+    """Stop with the child's own exit code (verify_audit uses 1, 2 and 3)."""
+    code = done.returncode
+    raise Stop(code if code > 0 else 128 - code if code < 0 else 1)
 
 
 def docker_prefix(words):
@@ -150,14 +160,22 @@ def ensure_anchor_volume(fail):
 def project_anon_volumes():
     """Anonymous volumes of this project's containers; down -v misses them after a recreate.
 
-    Like the Makefile, a failed ps/inspect only shortens the list (fewer removals).
+    Runs before anything is stopped: a failed ps stops here, a failed inspect only warns.
     """
     names = set()
     ps = compose("ps", "-aq", stdout=subprocess.PIPE, text=True)
+    if ps.returncode != 0:
+        err(f"cannot list the containers: {COMPOSE_TEXT} ps -aq failed (rc={ps.returncode}). Nothing was changed.")
+        raise Stop
     for container in ps.stdout.split():
         done = docker("inspect", "-f", '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}',
                       container, stdout=subprocess.PIPE, text=True)
+        if done.returncode != 0:
+            err(f"warning {show(DOCKER)} inspect {container} failed (rc={done.returncode}); "
+                "its anonymous volumes are not in the list (the container may be gone).")
+            continue
         names.update(v for v in done.stdout.split() if ANON_VOLUME.fullmatch(v))
+    say(f"anonymous volumes to remove: {len(names)}")
     return sorted(names)
 
 
@@ -272,7 +290,9 @@ def wipe_stack(down_args):
     if compose("down", "-v", *down_args).returncode != 0:
         raise Stop
     for volume in anon:
-        assert ANON_VOLUME.fullmatch(volume) and volume != anchor_volume
+        if not ANON_VOLUME.fullmatch(volume) or volume == anchor_volume:
+            err(f"refusing to remove {volume}: not an anonymous volume.")
+            raise Stop
         if docker("volume", "inspect", volume, stdout=subprocess.DEVNULL,
                   stderr=subprocess.DEVNULL).returncode == 0:
             say(f"{show(DOCKER)} volume rm {volume}")
@@ -316,8 +336,9 @@ def start_stack(up_args):
 
 def simple(*args):
     say(" ".join([COMPOSE_TEXT] + list(args)))
-    if compose(*args).returncode != 0:
-        raise Stop
+    done = compose(*args)
+    if done.returncode != 0:
+        child_failed(done)
 
 
 def cmd_start():
@@ -355,8 +376,9 @@ def cmd_tls_check():
     config = compose("config", "--format", "json", stdout=subprocess.PIPE)
     if config.returncode != 0:
         raise Stop
-    if run([PYTHON, "scripts/tls_compose_env.py"], input=config.stdout).returncode != 0:
-        raise Stop
+    done = run([PYTHON, "scripts/tls_compose_env.py"], input=config.stdout)
+    if done.returncode != 0:
+        child_failed(done)
 
 
 def cmd_test():
@@ -367,15 +389,17 @@ def cmd_test():
         shown = f"COMPOSE_PROJECT_NAME={TEST_PROJECT} " + shown
     cmd = [PYTHON, "-m", "pytest"] + shlex.split(PYTEST_ARGS) + shlex.split(TEST_FILES)
     say(f"{shown} {show(cmd)}")
-    if run(cmd, env=env).returncode != 0:
-        raise Stop
+    done = run(cmd, env=env)
+    if done.returncode != 0:
+        child_failed(done)
 
 
 def cmd_ngrok(mode):
     say(f'COMPOSE="{COMPOSE_TEXT}" MAKE="{MAKE}" PYTHON="{PYTHON}" ./scripts/ngrok_demo.sh {mode}')
     env = dict(os.environ, COMPOSE=COMPOSE_TEXT, MAKE=MAKE, PYTHON=PYTHON)
-    if run(["./scripts/ngrok_demo.sh", mode], env=env).returncode != 0:
-        raise Stop
+    done = run(["./scripts/ngrok_demo.sh", mode], env=env)
+    if done.returncode != 0:
+        child_failed(done)
 
 
 COMMANDS = {
@@ -422,8 +446,8 @@ def main(argv):
     os.chdir(ROOT)
     try:
         action()
-    except Stop:
-        return 1
+    except Stop as stop:
+        return stop.code
     except KeyboardInterrupt:
         err("Interrupted.")
         return 1
