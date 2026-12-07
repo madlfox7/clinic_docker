@@ -3,7 +3,7 @@
 The web interface cannot email a reset link to the sole admin account.
 Run this inside the API container:
 
-    python send_reset_link.py admin@clinic.local
+    python -m cli.send_reset_link admin@clinic.local
 """
 
 import sys
@@ -14,7 +14,7 @@ from mailer import send_password_reset
 
 def main() -> int:
     if len(sys.argv) != 2 or not sys.argv[1].strip():
-        print("usage: python send_reset_link.py EMAIL", file=sys.stderr)
+        print("usage: python -m cli.send_reset_link EMAIL", file=sys.stderr)
         return 2
     email = sys.argv[1].strip()
     conn = db()

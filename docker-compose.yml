@@ -129,7 +129,7 @@ services:
       # the chain registry is opened before anything writes to the journal
       audit_prepare:
         condition: service_completed_successfully
-    command: ["python", "seed.py"]
+    command: ["python", "-m", "cli.seed"]
 
   # Audit anchors: HMAC-signed lines outside the DB. The HMAC key is mounted only here.
   audit_anchor:
