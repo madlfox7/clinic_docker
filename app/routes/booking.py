@@ -24,7 +24,7 @@ from date_filters import (
 )
 from security.field_crypto import decrypt_body
 from mailer import deliver_appointment_emails
-from routes_auth import _login_doctor_id, _normalize_registration_email, require_user
+from routes.auth import _login_doctor_id, _normalize_registration_email, require_user
 
 # Advisory lock (class, patient id), same key as in rls.sql: one booking/move per patient at a time.
 PATIENT_LOCK_CLASS = 1

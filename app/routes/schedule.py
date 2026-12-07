@@ -16,7 +16,7 @@ from db import (
     within_length,
 )
 from date_filters import calendar_state
-from routes_auth import normalize_email_query, require_user, update_patient_profile
+from routes.auth import normalize_email_query, require_user, update_patient_profile
 
 
 router = APIRouter()

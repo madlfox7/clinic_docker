@@ -49,7 +49,7 @@ from admin.audit_status import (
 from date_filters import date_range, range_bounds, url_with
 from mailer import deliver_appointment_emails, smtp_ready
 from security.session_config import ABSOLUTE_HOURS, DEADLINE_MAX, DEADLINE_MIN, IDLE_MAX, IDLE_MIN
-from routes_auth import (
+from routes.auth import (
     _normalize_registration_email,
     deliver_password_reset,
     require_user,

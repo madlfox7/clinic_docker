@@ -18,10 +18,10 @@ from security.session_config import ABSOLUTE_SECONDS, HTTPS_ONLY, SAME_SITE
 from static_assets import STATIC_DIR
 from security.trusted_proxy import TrustedProxyMiddleware
 from admin.routes import router as admin_router
-from routes_auth import router as auth_router
-from routes_booking import router as booking_router
-from routes_records import router as records_router
-from routes_schedule import router as schedule_router
+from routes.auth import router as auth_router
+from routes.booking import router as booking_router
+from routes.records import router as records_router
+from routes.schedule import router as schedule_router
 
 
 _REJECTED_SECRETS = {
