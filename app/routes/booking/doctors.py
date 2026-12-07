@@ -1,16 +1,108 @@
 """Doctor list and a doctor's free slots."""
 
+from urllib.parse import urlencode
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
-from db import db_as, parse_strict_int, templates
-from date_filters import calendar_state, day_start, url_with
-from routes.auth import _login_doctor_id, _normalize_registration_email, require_user
+from db import (
+    MAX_EMAIL_LENGTH,
+    contains_nul,
+    db,
+    templates,
+    within_length,
+    db_as,
+    parse_strict_int,
+)
+from date_filters import clean_search, escape_like, calendar_state, day_start, url_with
+from routes.auth.access import _login_doctor_id, require_user, viewer
+from routes.auth.credentials import _normalize_registration_email
 
 
 router = APIRouter()
+
+
+@router.get("/doctors")
+def doctors_list(request: Request):
+    user = viewer(request)
+    selected_patient_email = ""
+    if user and user["role"] == "registrar":
+        candidate = request.query_params.get("patient_email", "").strip()
+        if not contains_nul(candidate) and within_length(candidate, MAX_EMAIL_LENGTH):
+            selected_patient_email = candidate
+    filter_errors = []
+    conn = db()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT DISTINCT d.specialty
+        FROM doctors d
+        JOIN users u ON u.id = d.user_id
+        WHERE u.role = 'doctor' AND NOT u.blocked
+        ORDER BY d.specialty
+        """
+    )
+    specialties = [row[0] for row in cur.fetchall()]
+    raw_specialty = request.query_params.get("specialty", "")
+    selected_specialty = ""
+    if raw_specialty:
+        if raw_specialty in specialties:
+            selected_specialty = raw_specialty
+        else:
+            filter_errors.append("invalid_filter")
+    search, search_error = clean_search(request.query_params.get("q"))
+    if search_error:
+        filter_errors.append(search_error)
+    cur.execute(
+        """
+        SELECT d.id, d.full_name, d.specialty, d.experience_years
+        FROM doctors d
+        JOIN users u ON u.id = d.user_id
+        WHERE u.role = 'doctor' AND NOT u.blocked
+          AND (%s = '' OR d.specialty = %s)
+          AND (%s = '' OR d.full_name ILIKE %s ESCAPE '\\')
+        ORDER BY d.id
+        """,
+        (
+            selected_specialty,
+            selected_specialty,
+            search,
+            f"%{escape_like(search)}%",
+        ),
+    )
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+    doctors = []
+    for row in rows:
+        slots_url = f"/doctors/{row[0]}/slots"
+        if selected_patient_email:
+            slots_url += f"?{urlencode({'patient_email': selected_patient_email})}"
+        doctors.append(
+            {
+                "id": row[0],
+                "full_name": row[1],
+                "specialty": row[2],
+                "experience_years": row[3],
+                "slots_url": slots_url,
+            }
+        )
+    return templates.TemplateResponse(
+        request,
+        "doctors.html",
+        {
+            "request": request,
+            "doctors": doctors,
+            "role": user["role"] if user else "guest",
+            "selected_patient_email": selected_patient_email,
+            "specialties": specialties,
+            "selected_specialty": selected_specialty,
+            "search": search,
+            "filter_errors": filter_errors,
+            "filtered": bool(selected_specialty or search),
+        },
+    )
 
 
 def _slots_navigation(doctor_id, view, selected_day, extra):

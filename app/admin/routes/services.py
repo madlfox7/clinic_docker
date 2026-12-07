@@ -18,7 +18,7 @@ from db import (
     record_audit_event,
     templates,
 )
-from routes.auth import require_user
+from routes.auth.access import require_user
 
 
 router = APIRouter()

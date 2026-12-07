@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from db import db_as, load_appointment_notice, log, parse_strict_int, templates
 from date_filters import calendar_state, day_start, url_with
 from mailer import deliver_appointment_emails
-from routes.auth import require_user
+from routes.auth.access import require_user
 from routes.booking.book import PATIENT_LOCK_CLASS
 
 

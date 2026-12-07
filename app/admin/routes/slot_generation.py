@@ -8,7 +8,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
 from db import MAX_FUTURE_DAYS, db_as, parse_strict_int, record_audit_event
-from routes.auth import require_user
+from routes.auth.access import require_user
 
 
 router = APIRouter()

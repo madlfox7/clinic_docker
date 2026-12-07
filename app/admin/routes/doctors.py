@@ -13,11 +13,9 @@ from db import (
     templates,
 )
 from mailer import smtp_ready
-from routes.auth import (
-    _normalize_registration_email,
-    deliver_password_reset,
-    require_user,
-)
+from routes.auth.credentials import _normalize_registration_email
+from routes.auth.password_reset import deliver_password_reset
+from routes.auth.access import require_user
 from admin.routes.users import _discard_invite
 
 

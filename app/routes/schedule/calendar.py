@@ -16,7 +16,7 @@ from db import (
     within_length,
 )
 from date_filters import calendar_state
-from routes.auth import require_user
+from routes.auth.access import require_user
 
 
 router = APIRouter()

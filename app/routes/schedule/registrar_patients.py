@@ -14,7 +14,9 @@ from db import (
     templates,
     within_length,
 )
-from routes.auth import normalize_email_query, require_user, update_patient_profile
+from routes.auth.credentials import normalize_email_query
+from routes.auth.access import require_user
+from routes.auth.profile import update_patient_profile
 
 
 router = APIRouter()

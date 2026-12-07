@@ -9,7 +9,8 @@ from fastapi.responses import RedirectResponse
 
 from db import db_as, load_appointment_notice, log, parse_strict_int, record_audit_event
 from mailer import deliver_appointment_emails
-from routes.auth import _normalize_registration_email, require_user
+from routes.auth.credentials import _normalize_registration_email
+from routes.auth.access import require_user
 
 
 router = APIRouter()

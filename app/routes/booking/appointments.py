@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request
 from db import db_as, parse_strict_int, record_audit_event, templates
 from date_filters import date_range, parse_page, range_bounds, url_with
 from security.field_crypto import decrypt_body
-from routes.auth import require_user
+from routes.auth.access import require_user
 
 
 router = APIRouter()

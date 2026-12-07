@@ -15,7 +15,7 @@ from db import (
     record_audit_event,
     templates,
 )
-from routes.auth import require_user
+from routes.auth.access import require_user
 from admin.routes.schedule_helpers import (
     _selected_doctor_ids,
     _active_doctor_ids,

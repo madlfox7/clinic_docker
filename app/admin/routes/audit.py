@@ -25,7 +25,8 @@ from admin.audit_status import (
     read_banner,
 )
 from date_filters import date_range, range_bounds, url_with
-from routes.auth import _normalize_registration_email, require_user
+from routes.auth.credentials import _normalize_registration_email
+from routes.auth.access import require_user
 
 
 router = APIRouter()

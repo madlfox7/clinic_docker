@@ -21,7 +21,7 @@ from security.session_config import (
     IDLE_MAX,
     IDLE_MIN,
 )
-from routes.auth import require_user
+from routes.auth.access import require_user
 
 
 router = APIRouter()

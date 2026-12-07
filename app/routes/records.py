@@ -13,7 +13,7 @@ from db import (
     within_length,
 )
 from security.field_crypto import decrypt_body, encrypt_body
-from routes.auth import require_user
+from routes.auth.access import require_user
 
 
 router = APIRouter()
