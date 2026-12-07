@@ -1,7 +1,20 @@
-# Never part of a build context: keys, certificates, local settings, venvs.
-secrets/
+# Never part of a build context: keys, certificates, local settings,
+# audit anchors, and what no image copies. Patterns with **/ match at any depth.
+**/secrets/
+**/*.key
+**/*.pem
+**/*.crt
+**/*.p12
+**/.env*
+**/*.env
+**/audit_anchors*/
 acme-webroot/
-.env
 .venv*/
-audit_anchors*/
-.env.e6
+docker-compose.override.yml
+**/__pycache__/
+**/*.pyc
+*.log
+.git
+tests/
+docs/
+experiments/
