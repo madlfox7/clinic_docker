@@ -4,7 +4,7 @@
 make start
 ```
 
-Цели `make` (`make` или `python3 scripts/stack.py` выводит список):
+Цели `make` (`python3 scripts/stack.py` выводит список):
 
 - `make start` — создаёт `.env` и `secrets/`, если их нет, собирает и запускает стек; данные БД сохраняются, повторный запуск ничего не удаляет.
 - `python3 scripts/stack.py stop`, `make restart` — остановка и перезапуск контейнеров. `make restart` = `stop`, затем те же контейнеры поднимаются по цепочке зависимостей (`up -d --no-recreate --wait`: db → migrate → audit_prepare → seed → api → proxy) с проверками `make start`, но без пересборки; режим туннеля `python3 scripts/stack.py ngrok on` сохраняется. Если сервис не стал running/healthy (например, `audit_anchor` красный), restart завершается с ошибкой.
