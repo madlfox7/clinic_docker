@@ -220,11 +220,6 @@ def _set_db_context(conn, role, user_id):
         raise
 
 
-def set_db_context(conn, user):
-    role = ROLE_BY_APP[user["role"]]
-    _set_db_context(conn, role, user["id"])
-
-
 def load_appointment_notice(cur, appointment_id: int):
     cur.execute(
         """
