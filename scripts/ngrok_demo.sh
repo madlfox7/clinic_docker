@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Public demo of the local stand through ngrok (make ngrok / make ngrok-off).
+# Public demo of the local stand through ngrok (python3 scripts/stack.py ngrok on|off).
 #   scripts/ngrok_demo.sh on    start with the tunnel address, run ngrok (Ctrl+C closes it)
 #   scripts/ngrok_demo.sh off   start again with the .env settings (tunnel off)
 # NGROK_DOMAIN (env or .env) is the reserved domain; the authtoken is never read or printed here.
@@ -43,12 +43,12 @@ check_effective_address() {
       tls_fail "the $service container uses PUBLIC_BASE_URL=${got:-<unset>}, not $want; ngrok not started.
         The tunnel settings did not reach Docker Compose: with sudo the environment is dropped.
         Run docker without sudo (add yourself to the docker group) or keep the environment:
-        make ngrok COMPOSE=\"sudo -E docker compose\". Then make ngrok again."
+        COMPOSE=\"sudo -E docker compose\" python3 scripts/stack.py ngrok on. Then run it again."
     fi
   done
   tunnel="$(effective_value proxy CLINIC_PUBLIC_TUNNEL || true)"
   [ "$tunnel" = 1 ] || tls_fail "the proxy container has CLINIC_PUBLIC_TUNNEL=${tunnel:-<unset>}, not 1; ngrok not started.
-        With sudo use sudo -E (make ngrok COMPOSE=\"sudo -E docker compose\") or run docker without sudo."
+        With sudo use sudo -E (COMPOSE=\"sudo -E docker compose\" python3 scripts/stack.py ngrok on) or run docker without sudo."
   echo "check   api and proxy use PUBLIC_BASE_URL=$want (tunnel mode)"
 }
 
@@ -95,14 +95,14 @@ ngrok_on() {
   echo
   echo "Site:   https://$NGROK_DOMAIN   (ngrok shows a \"Visit Site\" page first)"
   echo "        PUBLIC: anyone with the link reaches the stand. Close the tunnel after the demo."
-  echo "        Ctrl+C closes the tunnel; the stand keeps running with the tunnel links until: make ngrok-off"
+  echo "        Ctrl+C closes the tunnel; the stand keeps running with the tunnel links until: python3 scripts/stack.py ngrok off"
   echo "ngrok http https://localhost:$https_port --url https://$NGROK_DOMAIN --upstream-tls-verify --upstream-tls-verify-cas $ca"
   # Not exec: after Ctrl+C the reminder below is still printed.
   trap ':' INT
   rc=0
   ngrok http "https://localhost:$https_port" --url "https://$NGROK_DOMAIN" \
     --upstream-tls-verify --upstream-tls-verify-cas "$ca" || rc=$?
-  echo "tunnel closed; the stand still sends links to https://$NGROK_DOMAIN. Back to localhost: make ngrok-off"
+  echo "tunnel closed; the stand still sends links to https://$NGROK_DOMAIN. Back to localhost: python3 scripts/stack.py ngrok off"
   [ "$rc" = 0 ] || [ "$rc" = 130 ] || exit "$rc"
 }
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Stack lifecycle: the same steps as the Makefile, without shell tricks.
+"""Stack lifecycle; the Makefile only gives short names to some of these.
 
     python3 scripts/stack.py start|restart|stop|clean|reset|fclean|logs|ps
     python3 scripts/stack.py audit-verify|tls-check|test|ngrok on|ngrok off
 
-Settings come from the environment, as with make: COMPOSE, PYTHON, CONFIRM,
-RETIRE_FORCE, VERIFY_ARGS, TEST_*, PYTEST_ARGS. The docker command for
-volume inspect/rm is the part of COMPOSE before "compose"; DOCKER from the
-environment is ignored. Only reset and fclean delete data.
+Settings come from the environment (make passes its command-line ones):
+COMPOSE, PYTHON, CONFIRM, RETIRE_FORCE, VERIFY_ARGS, TEST_*, PYTEST_ARGS.
+The docker command for volume inspect/rm is the part of COMPOSE before
+"compose"; DOCKER from the environment is ignored. Only reset and fclean delete data.
 """
 import json
 import os
@@ -350,7 +350,7 @@ def cmd_restart():
     try:
         start_stack(["-d", "--no-recreate", "--wait"])
     except Stop:
-        err("restart: a service did not come up running/healthy (see: make ps; make logs; make audit-verify).")
+        err("restart: a service did not come up running/healthy (see: python3 scripts/stack.py ps; python3 scripts/stack.py logs; make audit-verify).")
         raise
 
 
