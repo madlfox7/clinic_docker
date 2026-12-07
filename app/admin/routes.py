@@ -37,7 +37,7 @@ from db import (
     templates,
     within_length,
 )
-from audit_status import (
+from admin.audit_status import (
     FULL_EVERY_DEFAULT,
     FULL_EVERY_RANGE,
     INTERVAL_DEFAULT,

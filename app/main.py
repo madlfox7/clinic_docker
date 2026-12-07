@@ -17,7 +17,7 @@ from secret_files import read_secret
 from session_config import ABSOLUTE_SECONDS, HTTPS_ONLY, SAME_SITE
 from static_assets import STATIC_DIR
 from trusted_proxy import TrustedProxyMiddleware
-from routes_admin import router as admin_router
+from admin.routes import router as admin_router
 from routes_auth import router as auth_router
 from routes_booking import router as booking_router
 from routes_records import router as records_router

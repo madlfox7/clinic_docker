@@ -27,7 +27,7 @@ from static_assets import static_url
 
 pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 log = logging.getLogger("clinic")
-templates = Jinja2Templates(directory="templates")
+templates = Jinja2Templates(directory=["templates", "admin/templates"])
 templates.env.globals["csrf_token"] = csrf_token
 templates.env.globals["static_url"] = static_url
 
