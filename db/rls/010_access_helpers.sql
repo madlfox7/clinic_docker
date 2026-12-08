@@ -2,7 +2,8 @@
 -- 010 - Access helpers used by the policies
 -- users.email_notifications column; is_own_patient, doctor_can_view/write_medical_record,
 -- doctor_patients, doctor_visit_patients, current_patient_is_active, scheduled_slot_is_taken,
--- doctor_is_active, is_valid_free_slot. Grants: inline for the first four, the rest in 080.
+-- doctor_is_active, is_valid_free_slot; keep_one_active_admin trigger on users.
+-- Grants: inline for the first four, the rest in 080.
 -- Part of db/rls.sql; run only through it (one transaction, file order).
 -- ==========================================================================
 
@@ -242,3 +243,32 @@ REVOKE ALL ON FUNCTION public.doctor_can_write_medical_record(integer, integer, 
   FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.doctor_can_write_medical_record(integer, integer, integer)
   TO app_doctor;
+
+-- Never 0 active admins: two admins blocking each other at once would both pass the app checks.
+CREATE OR REPLACE FUNCTION public.keep_one_active_admin()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+BEGIN
+  -- one global lock: concurrent "block an admin" transactions run one after another;
+  -- the SELECT below then takes a fresh snapshot (READ COMMITTED) and sees the other commit.
+  PERFORM pg_advisory_xact_lock(hashtextextended('clinic:active_admin_guard', 0));
+  IF NOT EXISTS (
+    SELECT 1 FROM public.users
+    WHERE role = 'admin' AND NOT blocked AND email_verified_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'at least one active administrator must remain'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS users_keep_one_active_admin ON public.users;
+CREATE TRIGGER users_keep_one_active_admin
+  AFTER UPDATE OF blocked ON public.users
+  FOR EACH ROW
+  WHEN (NEW.role = 'admin' AND NEW.blocked AND NOT OLD.blocked)
+  EXECUTE FUNCTION public.keep_one_active_admin();

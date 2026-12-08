@@ -12,6 +12,7 @@ REVOKE ALL ON FUNCTION public.is_valid_free_slot(integer, integer, timestamp, ti
 REVOKE ALL ON FUNCTION public.record_audit_event(text, text, integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.record_audit_view(integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.audit_view_window() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.keep_one_active_admin() FROM PUBLIC;
 DROP FUNCTION IF EXISTS public.admin_request_password_reset(integer);
 CREATE OR REPLACE FUNCTION public.admin_request_password_reset(
   target_user_id integer
