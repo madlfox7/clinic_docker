@@ -8,6 +8,10 @@
       <a class="btn btn-outline-primary btn-sm" href="/appointments/{{ event.id }}/reschedule">Reschedule</a>
       <form class="inline-form" method="post" action="/appointments/{{ event.id }}/cancel" data-confirm="Cancel the appointment: {{ event.service_name }} with {{ event.doctor_name }} on {{ event.starts_at|visit_when }}?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+        <input type="hidden" name="return_to" value="calendar">
+        <input type="hidden" name="view" value="{{ view }}">
+        <input type="hidden" name="day" value="{{ selected_day.isoformat() }}">
+        {%- if doctor_id %}<input type="hidden" name="calendar_doctor_id" value="{{ doctor_id }}">{% endif %}
         <button class="btn btn-outline-danger btn-sm" type="submit">Cancel</button>
       </form>
     </span>
@@ -20,6 +24,8 @@
   <p class="text-body-secondary">This calendar is read-only. You can view availability and visits, but cannot book or edit schedules.</p>
 {% endif %}
 
+{% if cancelled %}<div class="alert alert-success">Appointment cancelled.</div>{% endif %}
+{% if cancel_error %}<div class="alert alert-warning">The appointment could not be cancelled. It may already be cancelled or may have started.</div>{% endif %}
 {% if reschedule_error %}<div class="alert alert-warning">Appointment could not be rescheduled. It may already be cancelled or may have started.</div>{% endif %}
 {% if errors %}
   {% for error in errors %}

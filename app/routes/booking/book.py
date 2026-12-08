@@ -1,12 +1,13 @@
 """Booking a slot and cancelling an appointment."""
 
 from typing import Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import psycopg2
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
+from date_filters import parse_iso_day
 from db import db_as, load_appointment_notice, log, parse_strict_int, record_audit_event
 from mailer import deliver_appointment_emails
 from routes.auth.credentials import _normalize_registration_email
@@ -303,12 +304,42 @@ def book_slot(
     )
 
 
+def _calendar_back(key, value, view, day, doctor):
+    """Registrar calendar URL: fixed path, every value parsed and re-encoded."""
+    params = {"view": view if view in ("day", "week") else "day"}
+    parsed, error = parse_iso_day(day)
+    if parsed and not error:
+        params["day"] = parsed.isoformat()
+    doctor_id = parse_strict_int(doctor, min_value=1) if doctor else None
+    if doctor_id:
+        params["doctor_id"] = str(doctor_id)
+    params[key] = value
+    return "/registrar/appointments?" + urlencode(params)
+
+
 @router.post("/appointments/{appointment_id}/cancel")
-def cancel_appointment(request: Request, appointment_id: str):
+def cancel_appointment(
+    request: Request,
+    appointment_id: str,
+    return_to: str = Form(""),
+    view: str = Form(""),
+    day: str = Form(""),
+    calendar_doctor_id: str = Form(""),
+):
     user, denied = require_user(request, "patient", "registrar", "admin")
     if denied:
         return denied
     role = user["role"]
+    # return_to only ever matches the word "calendar"; no URL comes from the client.
+    from_calendar = role == "registrar" and return_to == "calendar"
+
+    def registrar_back(key, value, doctor_id, service_id):
+        if from_calendar:
+            url = _calendar_back(key, value, view, day, calendar_doctor_id)
+        else:
+            url = f"/doctors/{doctor_id}/slots?{key}={value}&service_id={service_id}"
+        return RedirectResponse(url, status_code=303)
+
     appointment_id = parse_strict_int(appointment_id, min_value=1)
     if appointment_id is None:
         if role == "patient":
@@ -342,15 +373,14 @@ def cancel_appointment(request: Request, appointment_id: str):
         if role == "patient":
             return RedirectResponse("/my?cancel_error=1", status_code=303)
         if role == "registrar":
-            return RedirectResponse(
-                f"/doctors/{doctor_id}/slots?cancel_error=1&service_id={service_id}",
-                status_code=303,
-            )
+            return registrar_back("cancel_error", "1", doctor_id, service_id)
         return RedirectResponse("/doctors", status_code=303)
 
     if role in ("registrar", "admin") and not is_future:
         cur.close()
         conn.close()
+        if role == "registrar":
+            return registrar_back("cancel_error", "past", doctor_id, service_id)
         return RedirectResponse(
             f"/doctors/{doctor_id}/slots?cancel_error=past&service_id={service_id}",
             status_code=303,
@@ -421,11 +451,5 @@ def cancel_appointment(request: Request, appointment_id: str):
     if role == "admin":
         return RedirectResponse("/admin/schedule?visit_cancelled=1", status_code=303)
     if updated:
-        return RedirectResponse(
-            f"/doctors/{doctor_id}/slots?cancelled=1&service_id={service_id}",
-            status_code=303,
-        )
-    return RedirectResponse(
-        f"/doctors/{doctor_id}/slots?cancel_error=1&service_id={service_id}",
-        status_code=303,
-    )
+        return registrar_back("cancelled", "1", doctor_id, service_id)
+    return registrar_back("cancel_error", "1", doctor_id, service_id)

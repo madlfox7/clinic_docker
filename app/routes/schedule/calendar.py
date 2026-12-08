@@ -315,6 +315,8 @@ def registrar_appointments(request: Request):
             "requests": [],
             "doctor": None,
             "reschedule_error": request.query_params.get("reschedule_error") == "1",
+            "cancelled": request.query_params.get("cancelled") == "1",
+            "cancel_error": request.query_params.get("cancel_error") in ("1", "past"),
         },
     )
 
