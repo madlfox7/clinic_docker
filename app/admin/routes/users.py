@@ -168,7 +168,7 @@ def create_staff_user(
             "password_denied": "password_denied",
         }.get(status, "invalid_email")
         return staff_error(error)
-    if not deliver_password_reset(recipient, token):
+    if not deliver_password_reset(recipient, token, invite_role=role):
         _discard_invite(token)
         return staff_error("password_link_failed")
     return RedirectResponse("/admin/users?created=1", status_code=303)

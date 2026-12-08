@@ -194,6 +194,25 @@ def send_password_reset(recipient: str, token: str) -> None:
     )
 
 
+_INVITE_ROLES = {"registrar": "registrar", "admin": "administrator", "doctor": "doctor"}
+
+
+def send_staff_invite(recipient: str, token: str, role: str) -> None:
+    """Welcome mail for a new staff account. Same link as a password reset."""
+    if any(char in token for char in "\r\n") or role not in _INVITE_ROLES:
+        raise ValueError("invalid invite message")
+    base_url = public_base_url()
+    send_account_message(
+        recipient,
+        "Welcome to the clinic: set your password",
+        f"An administrator created a {_INVITE_ROLES[role]} account for this email address in the clinic system.\n"
+        "Set your password to activate it. The link expires in 15 minutes and works once.\n\n"
+        f"{base_url}/reset-password?token={token}\n\n"
+        "If you were not expecting this, ignore this message: the account cannot be used without this link.\n"
+        "If the link has expired, ask the clinic administrator to send a new one.\n",
+    )
+
+
 def send_existing_account_notice(recipient: str) -> None:
     """Registration with an address that already has an account. No token,
     no name: only links to the normal sign-in and reset pages."""

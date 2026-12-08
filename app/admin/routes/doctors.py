@@ -147,7 +147,7 @@ def create_doctor(
     if status != "issued" or not recipient or not token:
         error = "password_link_failed" if status == "rate_limited" else "invalid_details"
         return RedirectResponse(f"/admin/doctors/new?error={error}", status_code=303)
-    if not deliver_password_reset(recipient, token):
+    if not deliver_password_reset(recipient, token, invite_role="doctor"):
         _discard_invite(token)
         return RedirectResponse("/admin/doctors/new?error=password_link_failed", status_code=303)
     return RedirectResponse("/admin/doctors?created=1", status_code=303)

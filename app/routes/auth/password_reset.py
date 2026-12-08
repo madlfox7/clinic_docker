@@ -14,7 +14,7 @@ from db import (
     within_length,
 )
 from security.client_ip import client_ip
-from mailer import send_password_reset, smtp_ready
+from mailer import send_password_reset, send_staff_invite, smtp_ready
 from routes.auth.credentials import (
     SAME_PASSWORD_ERROR,
     EDGE_SPACE_ERROR,
@@ -49,9 +49,14 @@ def _forgot_password_page(
     )
 
 
-def deliver_password_reset(email: str, token: str) -> bool:
+def deliver_password_reset(
+    email: str, token: str, invite_role: str | None = None
+) -> bool:
     try:
-        send_password_reset(email, token)
+        if invite_role:
+            send_staff_invite(email, token, invite_role)
+        else:
+            send_password_reset(email, token)
         return True
     except Exception:
         log.exception("could not send password reset email")
