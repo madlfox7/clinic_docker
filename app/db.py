@@ -23,8 +23,10 @@ from security.session_config import (
 from seed_data import (
     SEED_DOCTOR_SERVICES,
     SEED_DOCTORS,
+    SEED_APPOINTMENTS,
     SEED_HOLIDAYS,
     SEED_SERVICES,
+    SEED_TIME_OFF_REQUESTS,
     SEED_WORK_HOURS,
 )
 from static_assets import static_url
@@ -549,6 +551,145 @@ def seed_work_schedule():
                         (day, name),
                     )
                 seed_future_slots(cur)
+    finally:
+        conn.close()
+
+
+def _seed_ids(emails):
+    # account id by email, read as the seed admin
+    conn = db()
+    try:
+        with conn:
+            _set_seed_admin_context(conn)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT email, id FROM users WHERE email = ANY(%s)",
+                    (list(emails),),
+                )
+                return dict(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def seed_demo_activity():
+    """Future bookings and one leave request, written the way the app writes them."""
+    emails = {"reg@clinic.local"}
+    for patient, doctor, _service in SEED_APPOINTMENTS:
+        emails.update((patient, doctor))
+    for doctor, *_rest in SEED_TIME_OFF_REQUESTS:
+        emails.add(doctor)
+    ids = _seed_ids(emails)
+
+    for patient, doctor, service in SEED_APPOINTMENTS:
+        if ids.keys() >= {"reg@clinic.local", patient, doctor}:
+            _seed_booking(ids["reg@clinic.local"], ids[patient], ids[doctor], service)
+    for doctor, starts_on, ends_on, comment in SEED_TIME_OFF_REQUESTS:
+        if doctor in ids:
+            _seed_time_off_request(ids[doctor], starts_on, ends_on, comment)
+
+
+def _seed_booking(registrar_id, patient_id, doctor_user_id, service):
+    conn = db()
+    try:
+        with conn:
+            _set_db_context(conn, ROLE_BY_APP["registrar"], registrar_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id FROM doctors WHERE user_id = %s", (doctor_user_id,)
+                )
+                doctor = cur.fetchone()
+                if doctor is None:
+                    return
+                # one seed visit per patient and doctor, whatever happened to it later
+                cur.execute(
+                    """
+                    SELECT 1 FROM appointments
+                    WHERE patient_user_id = %s AND doctor_id = %s
+                    """,
+                    (patient_id, doctor[0]),
+                )
+                if cur.fetchone() is not None:
+                    return
+                # earliest free slot of this service that does not clash
+                # with the patient's other visits
+                cur.execute(
+                    """
+                    SELECT s.id, s.starts_at,
+                           s.starts_at + make_interval(mins => s.duration_minutes),
+                           s.ends_at
+                    FROM slots s
+                    JOIN services svc ON svc.id = s.service_id
+                    WHERE s.doctor_id = %s
+                      AND svc.name = %s
+                      AND s.starts_at > CURRENT_TIMESTAMP
+                      AND NOT public.scheduled_slot_is_taken(s.id)
+                      AND NOT EXISTS (
+                          SELECT 1 FROM appointments a
+                          WHERE a.patient_user_id = %s
+                            AND a.status IN ('scheduled', 'completed')
+                            AND a.starts_at < s.ends_at
+                            AND a.ends_at > s.starts_at
+                      )
+                    ORDER BY s.starts_at
+                    LIMIT 1
+                    """,
+                    (doctor[0], service, patient_id),
+                )
+                slot = cur.fetchone()
+                if slot is None:
+                    log.warning("seed: no free %s slot for a demo booking", service)
+                    return
+                cur.execute(
+                    """
+                    INSERT INTO appointments (
+                        slot_id, patient_user_id, doctor_id, starts_at, ends_at,
+                        reserved_ends_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (slot[0], patient_id, doctor[0], slot[1], slot[2], slot[3]),
+                )
+                appointment_id = cur.fetchone()[0]
+                record_audit_event(cur, "appointment.book", "appointment", appointment_id)
+    finally:
+        conn.close()
+
+
+def _seed_time_off_request(doctor_user_id, starts_on, ends_on, comment):
+    conn = db()
+    try:
+        with conn:
+            _set_db_context(conn, ROLE_BY_APP["doctor"], doctor_user_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id FROM doctors WHERE user_id = %s", (doctor_user_id,)
+                )
+                doctor = cur.fetchone()
+                if doctor is None:
+                    return
+                cur.execute(
+                    """
+                    SELECT 1 FROM time_off_requests
+                    WHERE doctor_id = %s AND starts_on = %s AND ends_on = %s
+                    """,
+                    (doctor[0], starts_on, ends_on),
+                )
+                if cur.fetchone() is not None:
+                    return
+                cur.execute(
+                    """
+                    INSERT INTO time_off_requests (doctor_id, starts_on, ends_on, comment)
+                    VALUES (%s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (doctor[0], starts_on, ends_on, comment),
+                )
+                request_id = cur.fetchone()[0]
+                record_audit_event(
+                    cur, "schedule.time_off_request.submit", "time_off_request",
+                    request_id,
+                )
     finally:
         conn.close()
 

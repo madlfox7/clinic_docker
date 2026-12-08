@@ -65,3 +65,16 @@ SEED_HOLIDAYS = [
     (date(2027, 1, 6), "Armenian Christmas"),
     (date(2027, 1, 28), "Army Day"),
 ]
+
+# registrar books: patient email, doctor email, service
+SEED_APPOINTMENTS = [
+    ("pat3@clinic.local", "doc3@clinic.local", "Cardiology consultation"),
+    ("pat3@clinic.local", "doc7@clinic.local", "ENT consultation"),
+    ("pat4@clinic.local", "doc6@clinic.local", "Neurology consultation"),
+    ("pat5@clinic.local", "doc8@clinic.local", "Dermatology consultation"),
+]
+
+# doctor email, from, to, comment
+SEED_TIME_OFF_REQUESTS = [
+    ("doc6@clinic.local", date(2027, 2, 15), date(2027, 2, 19), "Family trip"),
+]
