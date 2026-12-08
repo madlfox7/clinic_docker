@@ -39,6 +39,8 @@ BEGIN
   SELECT email INTO actor_email FROM public.users WHERE id = actor_id;
   -- 5 / 15 min and 20 / day per user, 3 / day per target address; every allowed call counts
   PERFORM pg_advisory_xact_lock(hashtextextended('email_change:' || actor_id::text, 0));
+  -- same order everywhere (user, then address), so no deadlock; counts per address stay exact
+  PERFORM pg_advisory_xact_lock(hashtextextended('email_change_addr:' || encode(target_key,'hex'),0));
   DELETE FROM public.email_change_attempts WHERE requested_at < CURRENT_TIMESTAMP - INTERVAL '1 day';
   IF (SELECT count(*) FROM public.email_change_attempts
        WHERE user_id = actor_id AND requested_at > CURRENT_TIMESTAMP - INTERVAL '15 minutes') >= 5
