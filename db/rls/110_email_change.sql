@@ -148,6 +148,10 @@ BEGIN
     actor_user_id, actor_role, action, target_type, target_id
   )
   VALUES (target_id, actor_role, 'user.email_change', 'user', target_id);
+  -- reset links mailed to the old address stop working
+  UPDATE public.password_reset_tokens
+  SET used_at = CURRENT_TIMESTAMP
+  WHERE user_id = target_id AND used_at IS NULL;
   DELETE FROM public.email_change_requests WHERE user_id = target_id;
   RETURN 'changed';
 END;
