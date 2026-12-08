@@ -71,7 +71,7 @@ git grep -n "<значение секрета>"                                 
 - Заголовки nginx заданы в `config/nginx/security_headers.conf` с `always` (включая 4xx/5xx). Из-за наследования `add_header` файл подключён в каждом `location` (`/reset-password`, `/confirm-email`, `/static/`, `/`) и на уровне `server`:
   - `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` (токены в `/reset-password` и `/confirm-email` не уходят в Referer), `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`.
-  - Не ставим: `X-XSS-Protection` (устарел), HSTS ставится вместе с TLS: `Strict-Transport-Security: max-age=3600` на стенде, `31536000` в проде, без `includeSubDomains`/`preload`.
+  - Не ставим: `X-XSS-Protection` (устарел), HSTS ставится вместе с TLS: `Strict-Transport-Security: max-age` по режиму: `3600` локально, `86400` ngrok-туннель, `31536000` provided, без `includeSubDomains`/`preload`.
 - Лог nginx использует формат `clinic_path` (путь без query) для всего `server` и явно для `/reset-password`, `/confirm-email`.
 - Проверка: `curl -sI http://localhost:8080/`, `/reset-password?token=x`, `/static/app.css`, `/no-such-page` — везде одинаковые заголовки; `pytest tests/test_ui_security.py`.
 

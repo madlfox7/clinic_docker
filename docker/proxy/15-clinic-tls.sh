@@ -21,15 +21,18 @@ case $mode in
 esac
 
 # --- CLINIC_HSTS_MAX_AGE (seconds, digits only, at most two years) --------------
-max_age=${CLINIC_HSTS_MAX_AGE:-3600}
-case $max_age in
-    ''|*[!0-9]*) fail "CLINIC_HSTS_MAX_AGE must be a whole number of seconds" ;;
-esac
-case $max_age in
-    0?*) fail "CLINIC_HSTS_MAX_AGE must not have leading zeros" ;;
-esac
-if [ "${#max_age}" -gt 8 ] || [ "$max_age" -gt 63072000 ]; then
-    fail "CLINIC_HSTS_MAX_AGE must be at most 63072000"
+# Empty = default by mode, picked below once mode and tunnel are known.
+max_age=${CLINIC_HSTS_MAX_AGE:-}
+if [ -n "$max_age" ]; then
+    case $max_age in
+        *[!0-9]*) fail "CLINIC_HSTS_MAX_AGE must be a whole number of seconds" ;;
+    esac
+    case $max_age in
+        0?*) fail "CLINIC_HSTS_MAX_AGE must not have leading zeros" ;;
+    esac
+    if [ "${#max_age}" -gt 8 ] || [ "$max_age" -gt 63072000 ]; then
+        fail "CLINIC_HSTS_MAX_AGE must be at most 63072000"
+    fi
 fi
 
 # --- PUBLIC_BASE_URL: https://host[:port] and nothing else ----------------------
@@ -123,6 +126,17 @@ if [ "$mode" = provided ]; then
     case $host in \[*) host_is_ip=yes ;; esac
     if [ "${host_is_ip:-}" = yes ]; then
         fail "provided mode needs a domain name in PUBLIC_BASE_URL, not an IP address"
+    fi
+fi
+
+# HSTS default: local 1 hour (covers all localhost ports), tunnel 1 day, provided 1 year.
+if [ -z "$max_age" ]; then
+    if [ "$mode" = provided ]; then
+        max_age=31536000
+    elif [ "$tunnel" = 1 ]; then
+        max_age=86400
+    else
+        max_age=3600
     fi
 fi
 
