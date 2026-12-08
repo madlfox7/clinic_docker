@@ -142,6 +142,16 @@ CREATE TABLE IF NOT EXISTS email_change_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Email-change limiter: one row per allowed request, kept for a day.
+CREATE TABLE IF NOT EXISTS email_change_attempts (
+  id BIGSERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_fingerprint BYTEA NOT NULL,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS email_change_attempts_user_idx ON email_change_attempts (user_id, requested_at);
+CREATE INDEX IF NOT EXISTS email_change_attempts_target_idx ON email_change_attempts (target_fingerprint, requested_at);
+
 CREATE TABLE IF NOT EXISTS clinic_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   address TEXT NOT NULL CHECK (length(btrim(address)) BETWEEN 0 AND 300),

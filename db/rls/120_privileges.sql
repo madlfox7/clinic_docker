@@ -100,7 +100,9 @@ GRANT EXECUTE ON FUNCTION public.request_email_change(text)
   TO app_patient, app_doctor, app_registrar, app_admin;
 GRANT EXECUTE ON FUNCTION public.confirm_email_change(text) TO clinic_api;
 GRANT EXECUTE ON FUNCTION public.revoke_email_change(text, text) TO clinic_api;
-REVOKE ALL ON TABLE public.email_change_requests
+REVOKE ALL ON TABLE public.email_change_requests, public.email_change_attempts
+  FROM PUBLIC, clinic_api, app_guest, app_patient, app_doctor, app_registrar, app_admin;
+REVOKE ALL ON SEQUENCE public.email_change_attempts_id_seq
   FROM PUBLIC, clinic_api, app_guest, app_patient, app_doctor, app_registrar, app_admin;
 GRANT USAGE, SELECT ON SEQUENCE public.users_id_seq TO app_admin;
 GRANT SELECT ON public.audit_events TO app_admin;

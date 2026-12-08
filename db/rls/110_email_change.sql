@@ -20,7 +20,7 @@ DECLARE
   actor_id integer := NULLIF(current_setting('app.user_id', true), '')::integer;
   actor_email text;
   normalized_email text := lower(btrim(coalesce(candidate_email, '')));
-  recent_count integer;
+  target_key bytea := public.digest(normalized_email, 'sha256');
   old_raw text;
   new_raw text;
 BEGIN
@@ -35,12 +35,13 @@ BEGIN
   END IF;
 
   SELECT email INTO actor_email FROM public.users WHERE id = actor_id;
-  SELECT count(*)
-  INTO recent_count
-  FROM public.email_change_requests
-  WHERE user_id = actor_id
-    AND created_at > CURRENT_TIMESTAMP - INTERVAL '15 minutes';
-  IF recent_count >= 5 THEN
+  -- 5 / 15 min and 20 / day per user, 3 / day per target address; every allowed call counts
+  PERFORM pg_advisory_xact_lock(hashtextextended('email_change:' || actor_id::text, 0));
+  DELETE FROM public.email_change_attempts WHERE requested_at < CURRENT_TIMESTAMP - INTERVAL '1 day';
+  IF (SELECT count(*) FROM public.email_change_attempts
+       WHERE user_id = actor_id AND requested_at > CURRENT_TIMESTAMP - INTERVAL '15 minutes') >= 5
+     OR (SELECT count(*) FROM public.email_change_attempts WHERE user_id = actor_id) >= 20
+     OR (SELECT count(*) FROM public.email_change_attempts WHERE target_fingerprint = target_key) >= 3 THEN
     PERFORM public.record_auth_event(
       'auth.rate_limited', actor_id,
       (SELECT u.role FROM public.users AS u WHERE u.id = actor_id),
@@ -49,6 +50,7 @@ BEGIN
     RETURN QUERY SELECT 'rate_limited'::text, NULL::text, NULL::text, NULL::text, NULL::text;
     RETURN;
   END IF;
+  INSERT INTO public.email_change_attempts (user_id, target_fingerprint) VALUES (actor_id, target_key);
   IF length(normalized_email) NOT BETWEEN 3 AND 254
      OR position('@' IN normalized_email) = 0 THEN
     RETURN QUERY SELECT 'invalid'::text, NULL::text, NULL::text, NULL::text, NULL::text;
