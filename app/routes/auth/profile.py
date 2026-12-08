@@ -198,6 +198,8 @@ def _send_email_change(old_email: str, new_email: str, old_token: str, new_token
         f"{base_url}/confirm-email?token={old_token}\n\n"
         "If you did not request this, you can ignore this message.\n",
     )
+    if not new_token:
+        return  # address already in use: no mail to its owner
     send_account_message(
         new_email,
         "Confirm your new clinic email",

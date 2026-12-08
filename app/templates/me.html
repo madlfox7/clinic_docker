@@ -79,10 +79,9 @@
 <div class="col-lg-4">
 <div class="card h-100"><div class="card-body">
 <h2 class="mt-0">Change email</h2>
-{% if email_change == "sent" %}<div class="alert alert-success">Confirmation links were sent to the current and new addresses. Both must be confirmed.</div>{% endif %}
+{% if email_change == "sent" %}<div class="alert alert-success">If the new address can be used, a confirmation link was sent to it; a link was also sent to your current address. Both must be confirmed.</div>{% endif %}
 {% if email_error == "invalid" %}<div class="alert alert-danger" role="alert">Enter a valid email address.</div>
 {% elif email_error == "same" %}<div class="alert alert-danger" role="alert">That is already this account's email.</div>
-{% elif email_error == "taken" %}<div class="alert alert-danger" role="alert">An account with this email already exists.</div>
 {% elif email_error == "failed" %}<div class="alert alert-danger" role="alert">The confirmation email could not be sent. Try again later.</div>
 {% elif email_error == "rate_limited" %}<div class="alert alert-danger" role="alert">Too many email change attempts. Try again later.</div>{% endif %}
 <form method="post" action="/me/email">

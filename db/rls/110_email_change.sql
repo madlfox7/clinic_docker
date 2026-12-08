@@ -21,6 +21,8 @@ DECLARE
   actor_email text;
   normalized_email text := lower(btrim(coalesce(candidate_email, '')));
   target_key bytea := public.digest(normalized_email, 'sha256');
+  -- a taken address gets the same answer; its new_token is never handed out
+  taken_flag boolean := EXISTS (SELECT 1 FROM public.users WHERE lower(email) = normalized_email);
   old_raw text;
   new_raw text;
 BEGIN
@@ -60,13 +62,6 @@ BEGIN
     RETURN QUERY SELECT 'same'::text, NULL::text, NULL::text, NULL::text, NULL::text;
     RETURN;
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM public.users WHERE lower(email) = normalized_email
-  ) THEN
-    RETURN QUERY SELECT 'taken'::text, NULL::text, NULL::text, NULL::text, NULL::text;
-    RETURN;
-  END IF;
-
   DELETE FROM public.email_change_requests
   WHERE user_id = actor_id AND old_confirmed_at IS NULL AND new_confirmed_at IS NULL;
   old_raw := encode(public.gen_random_bytes(32), 'hex');
@@ -81,7 +76,8 @@ BEGIN
     public.digest(new_raw, 'sha256'),
     CURRENT_TIMESTAMP + INTERVAL '15 minutes'
   );
-  RETURN QUERY SELECT 'issued'::text, actor_email, normalized_email, old_raw, new_raw;
+  RETURN QUERY SELECT 'issued'::text, actor_email, normalized_email, old_raw,
+                      CASE WHEN taken_flag THEN NULL ELSE new_raw END;
 END;
 $function$;
 
