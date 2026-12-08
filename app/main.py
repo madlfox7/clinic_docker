@@ -77,7 +77,13 @@ for _logger_name in ("uvicorn.access", "uvicorn", "uvicorn.error"):
 
 
 
-app = FastAPI(dependencies=[Depends(verify_csrf)])
+# No public API docs: they would map every route.
+app = FastAPI(
+    dependencies=[Depends(verify_csrf)],
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 # Cookie lifetime = absolute session limit; the server checks iat/seen too.
 app.add_middleware(
     SessionMiddleware,
