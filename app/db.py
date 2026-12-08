@@ -454,12 +454,19 @@ def _set_seed_admin_context(conn):
 
 
 def seed_clinic():
-    # Insert-only, so it is safe on a stand that already has data.
+    """Fill the clinic catalog only when there are no doctors yet, as before.
+
+    Returns True when the catalog was empty. An existing stand keeps whatever
+    the admin changed: nothing is put back on restart. Insert-only.
+    """
     conn = db()
     try:
         with conn:
             _set_seed_admin_context(conn)
             with conn.cursor() as cur:
+                cur.execute("SELECT count(*) FROM doctors")
+                if cur.fetchone()[0] != 0:
+                    return False
                 for name, minutes, buffer in SEED_SERVICES:
                     cur.execute(
                         """
@@ -498,58 +505,60 @@ def seed_clinic():
                             """,
                             (service, email),
                         )
+                return True
     finally:
         conn.close()
 
 
-def seed_work_schedule():
+def seed_work_schedule(fill_catalog=True):
     conn = db()
     try:
         with conn:
             _set_seed_admin_context(conn)
             with conn.cursor() as cur:
-                for email, rows in SEED_WORK_HOURS.items():
-                    for weekday, start, end, slot_minutes in rows:
-                        cur.execute(
-                            """
-                            INSERT INTO work_hours
-                              (doctor_id, weekday, start_time, end_time, slot_minutes)
-                            SELECT d.id, %s, %s, %s, %s
-                            FROM doctors d
-                            JOIN users u ON u.id = d.user_id
-                            WHERE u.email = %s
-                            ON CONFLICT (doctor_id, weekday) DO NOTHING
-                            """,
-                            (weekday, start, end, slot_minutes, email),
-                        )
+                if fill_catalog:
+                    for email, rows in SEED_WORK_HOURS.items():
+                        for weekday, start, end, slot_minutes in rows:
+                            cur.execute(
+                                """
+                                INSERT INTO work_hours
+                                  (doctor_id, weekday, start_time, end_time, slot_minutes)
+                                SELECT d.id, %s, %s, %s, %s
+                                FROM doctors d
+                                JOIN users u ON u.id = d.user_id
+                                WHERE u.email = %s
+                                ON CONFLICT (doctor_id, weekday) DO NOTHING
+                                """,
+                                (weekday, start, end, slot_minutes, email),
+                            )
 
-                cur.execute(
-                    """
-                    INSERT INTO time_off (doctor_id, starts_on, ends_on)
-                    SELECT d.id, %s, %s
-                    FROM doctors d
-                    JOIN users u ON u.id = d.user_id
-                    WHERE u.email = %s
-                      AND NOT EXISTS (
-                          SELECT 1 FROM time_off t
-                          WHERE t.doctor_id = d.id
-                            AND t.starts_on = %s AND t.ends_on = %s
-                      )
-                    """,
-                    (
-                        date(2026, 10, 12), date(2026, 10, 18), "doc@clinic.local",
-                        date(2026, 10, 12), date(2026, 10, 18),
-                    ),
-                )
-                for day, name in SEED_HOLIDAYS:
                     cur.execute(
                         """
-                        INSERT INTO holidays (day, name)
-                        VALUES (%s, %s)
-                        ON CONFLICT (day) DO NOTHING
+                        INSERT INTO time_off (doctor_id, starts_on, ends_on)
+                        SELECT d.id, %s, %s
+                        FROM doctors d
+                        JOIN users u ON u.id = d.user_id
+                        WHERE u.email = %s
+                          AND NOT EXISTS (
+                              SELECT 1 FROM time_off t
+                              WHERE t.doctor_id = d.id
+                                AND t.starts_on = %s AND t.ends_on = %s
+                          )
                         """,
-                        (day, name),
+                        (
+                            date(2026, 10, 12), date(2026, 10, 18), "doc@clinic.local",
+                            date(2026, 10, 12), date(2026, 10, 18),
+                        ),
                     )
+                    for day, name in SEED_HOLIDAYS:
+                        cur.execute(
+                            """
+                            INSERT INTO holidays (day, name)
+                            VALUES (%s, %s)
+                            ON CONFLICT (day) DO NOTHING
+                            """,
+                            (day, name),
+                        )
                 seed_future_slots(cur)
     finally:
         conn.close()
