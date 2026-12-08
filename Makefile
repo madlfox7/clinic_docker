@@ -6,7 +6,7 @@
 
 PYTHON ?= python3
 
-.PHONY: start restart clean reset audit-verify
+.PHONY: start restart clean reset audit-verify check-rls
 
 start:
 	$(PYTHON) scripts/stack.py start
@@ -18,3 +18,5 @@ reset:
 	$(PYTHON) scripts/stack.py reset
 audit-verify:
 	$(PYTHON) scripts/stack.py audit-verify
+check-rls:
+	$(PYTHON) scripts/check_rls_order.py

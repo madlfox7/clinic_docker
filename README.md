@@ -11,6 +11,7 @@ make start
 - `make clean` — удаляет контейнеры и сети Compose (`down`), данные БД сохраняются.
 - `python3 scripts/stack.py logs`, `python3 scripts/stack.py ps` — логи всех сервисов (`logs -f`) и список контейнеров.
 - `python3 scripts/stack.py test` — тесты против запущенного стека; адреса и проект меняются переменными `TEST_BASE` (по умолчанию `https://localhost:8450`), `TEST_MAILPIT` (`http://127.0.0.1:8025`), `TEST_PROJECT`, а также `PYTHON` и `PYTEST_ARGS`.
+- `make check-rls` — статическая проверка порядка RLS-частей и SECURITY DEFINER (без Docker).
 
 **`make reset` и `python3 scripts/stack.py fclean` удаляют БД.** `reset` выполняет `down -v` и затем `start`; `fclean` выполняет `down -v --rmi local --remove-orphans` только для этого Compose-проекта (`docker system prune` не вызывается). Обе цели сначала спрашивают подтверждение; `CONFIRM=yes` пропускает вопрос, без `yes` ничего не удаляется.
 
