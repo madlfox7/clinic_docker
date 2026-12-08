@@ -45,11 +45,11 @@ CREATE POLICY users_admin_select ON public.users
 CREATE POLICY users_admin_update ON public.users
   FOR UPDATE TO app_admin
   USING (
-    role IN ('patient', 'doctor', 'admin')
+    role IN ('patient', 'registrar', 'doctor', 'admin')
     AND id <> current_setting('app.user_id', true)::integer
   )
   WITH CHECK (
-    role IN ('patient', 'doctor', 'admin')
+    role IN ('patient', 'registrar', 'doctor', 'admin')
     AND id <> current_setting('app.user_id', true)::integer
   );
 CREATE POLICY users_admin_insert ON public.users

@@ -14,6 +14,9 @@
 {% elif error == "password_mismatch" %}<div class="alert alert-danger" role="alert">Passwords do not match.</div>
 {% elif error == "user_not_found" %}<div class="alert alert-danger" role="alert">User not found.</div>
 {% elif error == "self_block" %}<div class="alert alert-danger" role="alert">You cannot block or unblock your own administrator account.</div>
+{% elif error == "use_doctor_page" %}<div class="alert alert-danger" role="alert">Doctors are deactivated on the Doctors page.</div>
+{% elif error == "block_not_allowed" %}<div class="alert alert-danger" role="alert">This account cannot be blocked here.</div>
+{% elif error == "last_active_admin" %}<div class="alert alert-danger" role="alert">At least one active administrator must remain.</div>
 {% elif error == "password_reset_not_allowed" %}<div class="alert alert-danger" role="alert">Passwords cannot be set from this page. Send a reset link instead.</div>
 {% elif error == "password_link_self" %}<div class="alert alert-danger" role="alert">You cannot send a reset link to your own administrator account.</div>
 {% elif error == "last_admin" %}<div class="alert alert-danger" role="alert">The last remaining administrator can only be reset from the server.</div>
@@ -67,19 +70,19 @@
         {% elif user.role == "admin" %}
           <strong>Your own administrator account cannot be reset from this page.</strong>
         {% endif %}
-        {% if user.role == "admin" %}
-          {% if user.id == current_admin_id %}
+        {% if user.role in ("admin", "registrar") %}
+          {% if user.role == "admin" and user.id == current_admin_id %}
             <strong>Your own administrator account cannot be blocked.</strong>
           {% elif user.blocked %}
             <form class="inline-form" method="post" action="/admin/users/{{ user.id }}/unblock">
   <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
-              <button class="btn btn-outline-success btn-sm" type="submit">Unblock administrator</button>
+              <button class="btn btn-outline-success btn-sm" type="submit">Unblock {{ user.role }}</button>
             </form>
           {% else %}
             <form class="inline-form" method="post" action="/admin/users/{{ user.id }}/block"
-              data-confirm="Block this administrator?">
+              data-confirm="Block this {{ user.role }}?">
   <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
-              <button class="btn btn-outline-danger btn-sm" type="submit">Block administrator</button>
+              <button class="btn btn-outline-danger btn-sm" type="submit">Block {{ user.role }}</button>
             </form>
           {% endif %}
         {% endif %}

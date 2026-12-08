@@ -1,5 +1,6 @@
 """Admin account actions: block, unblock, cancel future appointments."""
 
+import psycopg2.errors
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
@@ -11,66 +12,63 @@ from routes.auth.access import require_user
 router = APIRouter()
 
 
-@router.post("/admin/users/{user_id}/block")
-def block_user(request: Request, user_id: str):
+def _set_blocked(request: Request, user_id: str, blocked: bool):
+    """Block or unblock a patient, registrar or another admin; every refusal shows an error."""
     admin_user, denied = require_user(request, "admin")
     if denied:
         return denied
     user_id = parse_strict_int(user_id, min_value=1)
     if user_id is None:
-        return RedirectResponse("/admin/users", status_code=303)
+        return RedirectResponse("/admin/users?error=user_not_found", status_code=303)
     if user_id == admin_user["id"]:
         return RedirectResponse("/admin/users?error=self_block", status_code=303)
+    action = "user.block" if blocked else "user.unblock"
     conn = db_as(admin_user)
     cur = conn.cursor()
-    cur.execute(
-        """
-        UPDATE users
-        SET blocked = TRUE
-        WHERE id = %s
-          AND (role = 'patient' OR (role = 'admin' AND id <> %s))
-        RETURNING role
-        """,
-        (user_id, admin_user["id"]),
-    )
-    row = cur.fetchone()
-    if row:
-        record_audit_event(cur, "user.block", row[0], user_id)
-    conn.commit()
-    cur.close()
-    conn.close()
-    return RedirectResponse("/admin/users", status_code=303)
+    try:
+        cur.execute("SELECT role FROM users WHERE id = %s", (user_id,))
+        row = cur.fetchone()
+        if not row:
+            return RedirectResponse("/admin/users?error=user_not_found", status_code=303)
+        if row[0] == "doctor":
+            return RedirectResponse("/admin/users?error=use_doctor_page", status_code=303)
+        if row[0] not in ("patient", "registrar", "admin"):
+            return RedirectResponse("/admin/users?error=block_not_allowed", status_code=303)
+        try:
+            cur.execute(
+                """
+                UPDATE users
+                SET blocked = %s
+                WHERE id = %s
+                  AND role IN ('patient', 'registrar', 'admin')
+                RETURNING role
+                """,
+                (blocked, user_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                conn.rollback()
+                return RedirectResponse("/admin/users?error=block_not_allowed", status_code=303)
+            record_audit_event(cur, action, row[0], user_id)
+            conn.commit()
+        except psycopg2.errors.CheckViolation:
+            # DB guard: the last active admin stays
+            conn.rollback()
+            return RedirectResponse("/admin/users?error=last_active_admin", status_code=303)
+        return RedirectResponse("/admin/users", status_code=303)
+    finally:
+        cur.close()
+        conn.close()
+
+
+@router.post("/admin/users/{user_id}/block")
+def block_user(request: Request, user_id: str):
+    return _set_blocked(request, user_id, True)
 
 
 @router.post("/admin/users/{user_id}/unblock")
 def unblock_user(request: Request, user_id: str):
-    admin_user, denied = require_user(request, "admin")
-    if denied:
-        return denied
-    user_id = parse_strict_int(user_id, min_value=1)
-    if user_id is None:
-        return RedirectResponse("/admin/users", status_code=303)
-    if user_id == admin_user["id"]:
-        return RedirectResponse("/admin/users?error=self_block", status_code=303)
-    conn = db_as(admin_user)
-    cur = conn.cursor()
-    cur.execute(
-        """
-        UPDATE users
-        SET blocked = FALSE
-        WHERE id = %s
-          AND (role = 'patient' OR (role = 'admin' AND id <> %s))
-        RETURNING role
-        """,
-        (user_id, admin_user["id"]),
-    )
-    row = cur.fetchone()
-    if row:
-        record_audit_event(cur, "user.unblock", row[0], user_id)
-    conn.commit()
-    cur.close()
-    conn.close()
-    return RedirectResponse("/admin/users", status_code=303)
+    return _set_blocked(request, user_id, False)
 
 
 @router.post("/admin/users/{user_id}/cancel-future-appointments")
