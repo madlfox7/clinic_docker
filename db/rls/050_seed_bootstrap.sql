@@ -65,9 +65,19 @@ BEGIN
   expected_role := CASE lower(seed_email)
     WHEN 'doc@clinic.local' THEN 'doctor'
     WHEN 'doc2@clinic.local' THEN 'doctor'
+    WHEN 'doc3@clinic.local' THEN 'doctor'
+    WHEN 'doc4@clinic.local' THEN 'doctor'
+    WHEN 'doc5@clinic.local' THEN 'doctor'
+    WHEN 'doc6@clinic.local' THEN 'doctor'
+    WHEN 'doc7@clinic.local' THEN 'doctor'
+    WHEN 'doc8@clinic.local' THEN 'doctor'
     WHEN 'pat@clinic.local' THEN 'patient'
     WHEN 'pat2@clinic.local' THEN 'patient'
+    WHEN 'pat3@clinic.local' THEN 'patient'
+    WHEN 'pat4@clinic.local' THEN 'patient'
+    WHEN 'pat5@clinic.local' THEN 'patient'
     WHEN 'reg@clinic.local' THEN 'registrar'
+    WHEN 'reg2@clinic.local' THEN 'registrar'
     ELSE NULL
   END;
 
@@ -98,11 +108,17 @@ BEGIN
       created_id,
       CASE lower(seed_email)
         WHEN 'pat@clinic.local' THEN 'Narek Hakobyan'
-        ELSE 'Ani Sargsyan'
+        WHEN 'pat2@clinic.local' THEN 'Ani Sargsyan'
+        WHEN 'pat3@clinic.local' THEN 'Gohar Manukyan'
+        WHEN 'pat4@clinic.local' THEN 'Vahan Galstyan'
+        WHEN 'pat5@clinic.local' THEN 'Tatev Hovhannisyan'
       END,
       CASE lower(seed_email)
         WHEN 'pat@clinic.local' THEN '+374 10 123456'
-        ELSE '+374 10 654321'
+        WHEN 'pat2@clinic.local' THEN '+374 10 654321'
+        WHEN 'pat3@clinic.local' THEN '+374 91 200003'
+        WHEN 'pat4@clinic.local' THEN '+374 93 200004'
+        WHEN 'pat5@clinic.local' THEN '+374 94 200005'
       END
     )
     ON CONFLICT DO NOTHING;

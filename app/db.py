@@ -20,6 +20,13 @@ from security.session_config import (
     IDLE_MIN,
     SESSION_TOUCH_SECONDS,
 )
+from seed_data import (
+    SEED_DOCTOR_SERVICES,
+    SEED_DOCTORS,
+    SEED_HOLIDAYS,
+    SEED_SERVICES,
+    SEED_WORK_HOURS,
+)
 from static_assets import static_url
 
 
@@ -183,6 +190,16 @@ SEED_USERS = [
     ("pat@clinic.local", "patient"),
     ("pat2@clinic.local", "patient"),
     ("reg@clinic.local", "registrar"),
+    ("doc3@clinic.local", "doctor"),
+    ("doc4@clinic.local", "doctor"),
+    ("doc5@clinic.local", "doctor"),
+    ("doc6@clinic.local", "doctor"),
+    ("doc7@clinic.local", "doctor"),
+    ("doc8@clinic.local", "doctor"),
+    ("reg2@clinic.local", "registrar"),
+    ("pat3@clinic.local", "patient"),
+    ("pat4@clinic.local", "patient"),
+    ("pat5@clinic.local", "patient"),
 ]
 
 
@@ -435,50 +452,50 @@ def _set_seed_admin_context(conn):
 
 
 def seed_clinic():
+    # Insert-only, so it is safe on a stand that already has data.
     conn = db()
     try:
         with conn:
             _set_seed_admin_context(conn)
             with conn.cursor() as cur:
-                cur.execute("SELECT count(*) FROM doctors")
-                if cur.fetchone()[0] == 0:
-                    cur.execute(
-                        "SELECT id FROM users WHERE email=%s",
-                        ("doc@clinic.local",),
-                    )
-                    d1 = cur.fetchone()[0]
-                    cur.execute(
-                        "SELECT id FROM users WHERE email=%s",
-                        ("doc2@clinic.local",),
-                    )
-                    d2 = cur.fetchone()[0]
+                for name, minutes, buffer in SEED_SERVICES:
                     cur.execute(
                         """
-                        INSERT INTO doctors
-                          (user_id, full_name, specialty, experience_years)
-                        VALUES (%s, %s, %s, %s)
-                        """,
-                        (d1, "Anna Ohanyan", "Therapist", 8),
-                    )
-                    cur.execute(
-                        """
-                        INSERT INTO doctors
-                          (user_id, full_name, specialty, experience_years)
-                        VALUES (%s, %s, %s, %s)
-                        """,
-                        (d2, "Levon Petrosyan", "Dentist", 5),
-                    )
-                    cur.execute(
-                        """
-                        INSERT INTO doctor_services (doctor_id, service_id)
-                        SELECT d.id, svc.id
-                        FROM doctors d
-                        CROSS JOIN services svc
-                        WHERE d.user_id IN (%s, %s) AND svc.active
+                        INSERT INTO services (name, duration_minutes, buffer_minutes)
+                        VALUES (%s, %s, %s)
                         ON CONFLICT DO NOTHING
                         """,
-                        (d1, d2),
+                        (name, minutes, buffer),
                     )
+                # keyed by account email, so a renamed doctor is not added twice
+                for email, (full_name, specialty, years) in SEED_DOCTORS.items():
+                    cur.execute(
+                        """
+                        INSERT INTO doctors
+                          (user_id, full_name, specialty, experience_years)
+                        SELECT u.id, %s, %s, %s
+                        FROM users u
+                        WHERE u.email = %s AND u.role = 'doctor'
+                          AND NOT EXISTS (
+                              SELECT 1 FROM doctors d WHERE d.user_id = u.id
+                          )
+                        """,
+                        (full_name, specialty, years, email),
+                    )
+                for email, services in SEED_DOCTOR_SERVICES.items():
+                    for service in services:
+                        cur.execute(
+                            """
+                            INSERT INTO doctor_services (doctor_id, service_id)
+                            SELECT d.id, svc.id
+                            FROM doctors d
+                            JOIN users u ON u.id = d.user_id
+                            JOIN services svc ON svc.name = %s
+                            WHERE u.email = %s
+                            ON CONFLICT DO NOTHING
+                            """,
+                            (service, email),
+                        )
     finally:
         conn.close()
 
@@ -489,73 +506,51 @@ def seed_work_schedule():
         with conn:
             _set_seed_admin_context(conn)
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT d.id FROM doctors d
-                    JOIN users u ON u.id=d.user_id WHERE u.email=%s
-                    """,
-                    ("doc@clinic.local",),
-                )
-                anna = cur.fetchone()[0]
-                cur.execute(
-                    """
-                    SELECT d.id FROM doctors d
-                    JOIN users u ON u.id=d.user_id WHERE u.email=%s
-                    """,
-                    ("doc2@clinic.local",),
-                )
-                levon = cur.fetchone()[0]
-
-                for weekday in range(5):
-                    cur.execute(
-                        """
-                        INSERT INTO work_hours
-                          (doctor_id, weekday, start_time, end_time, slot_minutes)
-                        VALUES (%s, %s, '09:00', '12:00', 30)
-                        ON CONFLICT (doctor_id, weekday) DO NOTHING
-                        """,
-                        (anna, weekday),
-                    )
-                for weekday in (0, 2, 4):
-                    cur.execute(
-                        """
-                        INSERT INTO work_hours
-                          (doctor_id, weekday, start_time, end_time, slot_minutes)
-                        VALUES (%s, %s, '09:00', '11:00', 30)
-                        ON CONFLICT (doctor_id, weekday) DO NOTHING
-                        """,
-                        (levon, weekday),
-                    )
+                for email, rows in SEED_WORK_HOURS.items():
+                    for weekday, start, end, slot_minutes in rows:
+                        cur.execute(
+                            """
+                            INSERT INTO work_hours
+                              (doctor_id, weekday, start_time, end_time, slot_minutes)
+                            SELECT d.id, %s, %s, %s, %s
+                            FROM doctors d
+                            JOIN users u ON u.id = d.user_id
+                            WHERE u.email = %s
+                            ON CONFLICT (doctor_id, weekday) DO NOTHING
+                            """,
+                            (weekday, start, end, slot_minutes, email),
+                        )
 
                 cur.execute(
                     """
-                    SELECT 1 FROM time_off
-                    WHERE doctor_id=%s AND starts_on=%s AND ends_on=%s
+                    INSERT INTO time_off (doctor_id, starts_on, ends_on)
+                    SELECT d.id, %s, %s
+                    FROM doctors d
+                    JOIN users u ON u.id = d.user_id
+                    WHERE u.email = %s
+                      AND NOT EXISTS (
+                          SELECT 1 FROM time_off t
+                          WHERE t.doctor_id = d.id
+                            AND t.starts_on = %s AND t.ends_on = %s
+                      )
                     """,
-                    (anna, date(2026, 10, 12), date(2026, 10, 18)),
+                    (
+                        date(2026, 10, 12), date(2026, 10, 18), "doc@clinic.local",
+                        date(2026, 10, 12), date(2026, 10, 18),
+                    ),
                 )
-                if cur.fetchone() is None:
+                for day, name in SEED_HOLIDAYS:
                     cur.execute(
                         """
-                        INSERT INTO time_off (doctor_id, starts_on, ends_on)
-                        VALUES (%s, %s, %s)
+                        INSERT INTO holidays (day, name)
+                        VALUES (%s, %s)
+                        ON CONFLICT (day) DO NOTHING
                         """,
-                        (anna, date(2026, 10, 12), date(2026, 10, 18)),
+                        (day, name),
                     )
-                cur.execute(
-                    """
-                    INSERT INTO holidays (day, name)
-                    VALUES (%s, %s)
-                    ON CONFLICT (day) DO NOTHING
-                    """,
-                    (date(2026, 11, 26), "Thanksgiving"),
-                )
                 seed_future_slots(cur)
     finally:
         conn.close()
-
-
-
 
 
 def seed_future_slots(cur):
