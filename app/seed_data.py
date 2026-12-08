@@ -62,6 +62,7 @@ SEED_HOLIDAYS = [
     (date(2026, 11, 26), "Thanksgiving"),
     (date(2026, 12, 31), "New Year's Eve"),
     (date(2027, 1, 1), "New Year"),
+    (date(2027, 1, 2), "New Year holiday"),
     (date(2027, 1, 6), "Armenian Christmas"),
     (date(2027, 1, 28), "Army Day"),
 ]

@@ -619,8 +619,9 @@ def _seed_booking(registrar_id, patient_id, doctor_user_id, service):
                 )
                 if cur.fetchone() is not None:
                     return
-                # earliest free slot of this service that does not clash
-                # with the patient's other visits
+                # earliest free slot of this service 2 to 5 days ahead, so the
+                # patient can still cancel online; it must not clash with the
+                # patient's other visits
                 cur.execute(
                     """
                     SELECT s.id, s.starts_at,
@@ -631,6 +632,9 @@ def _seed_booking(registrar_id, patient_id, doctor_user_id, service):
                     WHERE s.doctor_id = %s
                       AND svc.name = %s
                       AND s.starts_at > CURRENT_TIMESTAMP
+                      AND s.starts_at::date BETWEEN
+                          (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Yerevan')::date + 2
+                          AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Yerevan')::date + 5
                       AND NOT public.scheduled_slot_is_taken(s.id)
                       AND NOT EXISTS (
                           SELECT 1 FROM appointments a
@@ -711,7 +715,7 @@ def seed_future_slots(cur):
         ),
         horizon AS (
             SELECT ((SELECT now_local FROM clock)::date + n) AS day
-            FROM generate_series(0, 21) AS n
+            FROM generate_series(0, 13) AS n
         ),
         windows AS (
             SELECT d.id AS doctor_id,
@@ -762,15 +766,7 @@ def seed_future_slots(cur):
         planned AS (
             SELECT doctor_id, service_id, duration_minutes, buffer_minutes,
                    starts_at, ends_at
-            FROM (
-                SELECT g.*,
-                       row_number() OVER (
-                           PARTITION BY doctor_id, service_id
-                           ORDER BY starts_at
-                       ) AS slot_number
-                FROM grid g
-            ) ranked
-            WHERE slot_number <= 6
+            FROM grid
         )
         INSERT INTO slots (
             doctor_id, service_id, starts_at, ends_at,
