@@ -40,7 +40,6 @@ def _active_doctor_ids(cur, doctor_ids):
 
 
 def _purge_slots_without_scheduled(cur, where_sql, params):
-    # Delete cancelled visits without medical history; a savepoint per row, skip ones still referenced.
     cur.execute(
         f"""
         SELECT a.id
@@ -87,7 +86,6 @@ def _purge_slots_without_scheduled(cur, where_sql, params):
 
 
 def _outside_hours_sql(alias="s"):
-    # work_hours.weekday 
     return f"""
         NOT EXISTS (
             SELECT 1 FROM work_hours w

@@ -1,10 +1,4 @@
--- ==========================================================================
--- 170 - Enable / force RLS; final appointment UPDATE policies
--- ENABLE (and FORCE for appointments, visit_notes, prescriptions) ROW LEVEL SECURITY;
--- clinic_settings address CHECK; appointments_doctor_complete and the FINAL
--- appointments_registrar_update. Must run after 140.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
+-- Must run after 140.
 
 ALTER TABLE public.slots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
@@ -26,7 +20,6 @@ ALTER TABLE public.visit_notes FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.prescriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.prescriptions FORCE ROW LEVEL SECURITY;
 
--- doctor may only mark own started visit (last 12 months) as completed
 DROP POLICY IF EXISTS appointments_doctor_complete ON public.appointments;
 CREATE POLICY appointments_doctor_complete ON public.appointments
   FOR UPDATE TO app_doctor
@@ -47,7 +40,6 @@ CREATE POLICY appointments_doctor_complete ON public.appointments
     )
   );
 
--- registrar may only cancel a scheduled future visit
 DROP POLICY IF EXISTS appointments_registrar_update ON public.appointments;
 CREATE POLICY appointments_registrar_update ON public.appointments
   FOR UPDATE TO app_registrar

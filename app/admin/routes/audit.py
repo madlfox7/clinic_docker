@@ -32,7 +32,6 @@ from routes.auth.access import require_user
 router = APIRouter()
 
 
-# Audit filters: fixed lists in code, checked before the query (no SELECT DISTINCT).
 AUDIT_PAGE_SIZE = 50
 
 
@@ -79,7 +78,6 @@ AUDIT_TARGET_TYPES = (
 AUDIT_ID_MAX = 9_223_372_036_854_775_807
 
 
-# audit.view: target_id is the filter bit mask, never the values.
 AUDIT_VIEW_FILTER_BITS = (
     ("action", 1), ("actor_role", 2), ("actor", 4), ("target_type", 8),
     ("target_id", 16), ("from", 32), ("to", 64),
@@ -89,7 +87,6 @@ AUDIT_VIEW_FILTER_BITS = (
 AUDIT_VIEW_UNAVAILABLE = "The audit log is unavailable: the view could not be recorded."
 
 
-# Integrity banner: intervals from the api's own env, never from the file.
 AUDIT_ANCHOR_INTERVAL = env_seconds("CLINIC_AUDIT_ANCHOR_INTERVAL", INTERVAL_DEFAULT, INTERVAL_RANGE)
 
 
@@ -118,7 +115,6 @@ def _record_audit_view(admin_user, filters: dict) -> bool:
         finally:
             conn.close()
     except psycopg2.Error as exc:
-        # only the type: never a filter value or a query
         log.warning("audit view not recorded: %s", type(exc).__name__)
         return False
     return True
@@ -132,7 +128,6 @@ def admin_audit(request: Request):
     params = request.query_params
     errors = []
     filters = {}
-    # Fixed SQL fragments only; values always go in as parameters.
     where = []
     args = []
 
@@ -158,7 +153,6 @@ def admin_audit(request: Request):
         else:
             errors.append("invalid_filter")
 
-    # actor: exact normalized email only; anything else matches nobody.
     raw_actor = params.get("actor", "")
     actor_email = None
     actor_missing = False
@@ -188,7 +182,6 @@ def admin_audit(request: Request):
         if target_id is None:
             errors.append("invalid_filter")
         else:
-            # A reschedule keeps the old visit id in old_value.
             where.append(
                 "(e.target_id = %s OR (e.action = 'appointment.reschedule' AND e.old_value = %s))"
             )
@@ -213,7 +206,6 @@ def admin_audit(request: Request):
         if before_id is None:
             errors.append("invalid_filter")
 
-    # Journal the view first; if that fails, show nothing (503, fail closed).
     if not _record_audit_view(admin_user, filters):
         return templates.TemplateResponse(
             request,
@@ -282,7 +274,6 @@ def admin_audit(request: Request):
         ]
     cur.close()
     conn.close()
-    # only for an admin (require_user above); the file is read-only for the api
     integrity = read_banner(STATUS_PATH, time.time(), AUDIT_ANCHOR_INTERVAL, AUDIT_FULL_CHECK_EVERY)
     return templates.TemplateResponse(
         request,

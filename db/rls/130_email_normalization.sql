@@ -1,9 +1,3 @@
--- ==========================================================================
--- 130 - Email normalization trigger
--- enforce_normalized_user_email trigger on users and a one-time lower(btrim()) backfill.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 CREATE OR REPLACE FUNCTION public.enforce_normalized_user_email()
 RETURNS trigger
 LANGUAGE plpgsql

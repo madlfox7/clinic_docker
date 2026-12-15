@@ -1,12 +1,3 @@
--- ==========================================================================
--- 010 - Access helpers used by the policies
--- users.email_notifications column; is_own_patient, doctor_can_view/write_medical_record,
--- doctor_patients, doctor_visit_patients, current_patient_is_active, scheduled_slot_is_taken,
--- doctor_is_active, is_valid_free_slot; keep_one_active_admin trigger on users.
--- Grants: inline for the first four, the rest in 080.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS email_notifications BOOLEAN NOT NULL DEFAULT TRUE;
 
@@ -79,7 +70,6 @@ $function$;
 REVOKE ALL ON FUNCTION public.doctor_patients(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.doctor_patients(integer) TO app_doctor;
 
--- Doctor sees patient names/phones only on own visits (no grant on patient_profiles).
 DROP FUNCTION IF EXISTS public.doctor_visit_patients(integer);
 CREATE FUNCTION public.doctor_visit_patients(doc_user_id int)
 RETURNS TABLE (id int, email text, blocked boolean, full_name text, phone text)
@@ -244,7 +234,6 @@ REVOKE ALL ON FUNCTION public.doctor_can_write_medical_record(integer, integer, 
 GRANT EXECUTE ON FUNCTION public.doctor_can_write_medical_record(integer, integer, integer)
   TO app_doctor;
 
--- Never 0 active admins: two admins blocking each other at once would both pass the app checks.
 CREATE OR REPLACE FUNCTION public.keep_one_active_admin()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -252,8 +241,6 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $function$
 BEGIN
-  -- one global lock: concurrent "block an admin" transactions run one after another;
-  -- the SELECT below then takes a fresh snapshot (READ COMMITTED) and sees the other commit.
   PERFORM pg_advisory_xact_lock(hashtextextended('clinic:active_admin_guard', 0));
   IF NOT EXISTS (
     SELECT 1 FROM public.users

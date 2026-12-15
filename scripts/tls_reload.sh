@@ -1,12 +1,7 @@
 #!/usr/bin/env sh
-# Swap in a new certificate without stopping the proxy (certbot hook or a reissued leaf):
-#   scripts/tls_reload.sh NEW_KEY NEW_FULLCHAIN
-# check -> backup -> write in place -> nginx -t (restore on error) -> reload -> compare serial.
-# Nothing is deleted; backup-* directories are yours.
 set -eu
 umask 077
 [ "$#" -eq 2 ] || { echo "error   usage: scripts/tls_reload.sh NEW_KEY NEW_FULLCHAIN" >&2; exit 1; }
-# Paths as given (for messages) and resolved before we cd to the repo root.
 key_arg="$1"
 cert_arg="$2"
 case "$key_arg" in /*) new_key="$key_arg" ;; *) new_key="$PWD/$key_arg" ;; esac
@@ -24,7 +19,6 @@ flock -n 9 || tls_fail "reload already running (lock $TLS_DIR/.reload.lock)"
 
 tls_settings
 tls_check_settings
-# Work on copies: the args may be backups or files certbot replaces meanwhile.
 tls_tmp cand_key
 tls_tmp cand_cert
 [ -r "$new_key" ] && [ -f "$new_key" ] || tls_fail "cannot read $key_arg"
@@ -36,7 +30,7 @@ cand_serial="$(tls_serial "$cand_cert")"
 
 tls_backup_live
 tls_write_live "$cand_key" "$cand_cert"
-# shellcheck disable=SC2086 # COMPOSE is a command line, like in the Makefile
+# shellcheck disable=SC2086
 if ! $COMPOSE exec -T proxy nginx -t >/dev/null 2>&1; then
   tls_write_live "$TLS_BACKUP_DIR/server.key" "$TLS_BACKUP_DIR/server.crt"
   tls_fail "nginx -t failed with the new certificate; restored the previous files from $TLS_BACKUP_DIR (nginx keeps running with the old pair)"
@@ -46,7 +40,6 @@ $COMPOSE exec -T proxy nginx -s reload >/dev/null 2>&1 || tls_fail "nginx -s rel
 echo "reload  proxy, candidate serial $cand_serial"
 
 if tls_host_is_ip "$CERT_HOST"; then sni=-noservername; else sni="-servername $CERT_HOST"; fi
-# Read the serial where the proxy is published (CLINIC_PROXY_BIND or loopback).
 bind="$(env_or_dotenv CLINIC_PROXY_BIND)"
 case "$bind" in
   ''|0.0.0.0) check_addr="127.0.0.1:$TLS_PORT" ;;

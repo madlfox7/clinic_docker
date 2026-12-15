@@ -31,8 +31,6 @@ else
 fi
 
 ./scripts/init_secrets.sh
-# After pip install (pip keeps the system store): trust only the stand CA from here on.
-# provided mode: the system store or CLINIC_TLS_CA_FILE instead.
 TLS_MODE="${CLINIC_TLS_MODE:-$(grep '^CLINIC_TLS_MODE=' .env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\r"'"'"'' || true)}"
 if [ "$TLS_MODE" = provided ]; then
   if [ -n "${CLINIC_TLS_CA_FILE:-}" ]; then

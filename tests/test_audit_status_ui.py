@@ -52,8 +52,6 @@ def _banner(tmp_path, content, now=NOW) -> st.Banner:
     return st.read_banner(str(path), now, INTERVAL, FULL)
 
 
-# --- unit: read_banner ------------------------------------------------------------
-
 def test_valid_fresh_ok_is_green(tmp_path):
     banner = _banner(tmp_path, _good())
     assert banner.state == "ok" and banner.label == "OK" and banner.reason is None
@@ -218,8 +216,6 @@ def test_route_reads_the_banner_after_the_role_check():
     assert '"Cache-Control": "no-store"' in body
 
 
-# --- live: the page on the running stand -------------------------------------------
-
 def _client(**kwargs):
     return CsrfClient(base_url=BASE, timeout=30.0, **kwargs)
 
@@ -357,8 +353,6 @@ def test_rendered_banner_escapes_an_unknown_type():
     assert "alert(1)" not in done.stdout
 
 
-# --- live, -p e6 only: grey and red ------------------------------------------------
-
 E6_ONLY = pytest.mark.skipif(PROJECT != "e6", reason="only on the disposable stand -p e6")
 
 
@@ -394,9 +388,9 @@ def test_e6_changed_row_before_the_last_anchor_turns_the_banner_red():
     every = _anchor_env("CLINIC_AUDIT_ANCHOR_INTERVAL", 60)
     full = _anchor_env("CLINIC_AUDIT_FULL_CHECK_EVERY", 600)
     _wait_state("ok", 2 * every + 120)
-    for _ in range(3):           # events of its own: a fresh stand has an empty journal
+    for _ in range(3):
         with _client() as c:
-            _login(c, ADMIN)     # auth.login.success
+            _login(c, ADMIN)
     deadline = time.time() + 2 * every + 120
     while True:
         page = _wait_state("ok", 2 * every + 120)
@@ -416,7 +410,7 @@ def test_e6_banner_stays_red_after_chain_replaced_and_a_forced_reset():
     every = _anchor_env("CLINIC_AUDIT_ANCHOR_INTERVAL", 60)
     full = _anchor_env("CLINIC_AUDIT_FULL_CHECK_EVERY", 600)
     old = _psql("SELECT chain_id FROM audit_chain_head")[0]
-    for args in (["down", "-v"], ["up", "-d"]):      # the volume dropped behind make's back
+    for args in (["down", "-v"], ["up", "-d"]):
         done = _compose(*args, timeout=1200)
         assert done.returncode == 0, done.stderr[-2000:]
     deadline = time.time() + 300
@@ -435,6 +429,6 @@ def test_e6_banner_stays_red_after_chain_replaced_and_a_forced_reset():
     assert forced.returncode == 0, forced.stdout[-3000:] + forced.stderr[-3000:]
     _wait_login_page()
     page = _wait_state("broken", 2 * every + 180, st.INTEGRITY_PROBLEMS["chain_replaced"])
-    time.sleep(full + every)          # a later full check does not turn it green
+    time.sleep(full + every)
     page = _wait_state("broken", 60, st.INTEGRITY_PROBLEMS["chain_replaced"])
     assert "Log integrity: BROKEN" in page.text

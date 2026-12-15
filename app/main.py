@@ -44,7 +44,6 @@ def _session_secret() -> str:
 
 
 SESSION_SECRET = _session_secret()
-# Fail at startup when the medical field key is missing, empty or malformed.
 init_keyring()
 
 _TOKEN_QUERY = re.compile(r"([?&]token=)[^&\s\"]+")
@@ -74,17 +73,12 @@ for _logger_name in ("uvicorn.access", "uvicorn", "uvicorn.error"):
     logging.getLogger(_logger_name).addFilter(_redact_tokens)
 
 
-
-
-
-# No public API docs: they would map every route.
 app = FastAPI(
     dependencies=[Depends(verify_csrf)],
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
 )
-# Cookie lifetime = absolute session limit; the server checks iat/seen too.
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,
@@ -94,7 +88,6 @@ app.add_middleware(
     https_only=HTTPS_ONLY,
     path="/",
 )
-# Added last, so it runs first: only the proxy (or loopback) reaches the app.
 app.add_middleware(TrustedProxyMiddleware)
 
 _ERROR_TEXT = {
@@ -112,7 +105,6 @@ def _error_page(request: Request, status_code: int, headers=None, message=None, 
         status_code, ("Request failed", "The request could not be completed.")
     )
     role = None
-    # load_role=False (unexpected errors): no database, no session change.
     if load_role:
         try:
             user, status = load_session_user(request)
@@ -144,7 +136,6 @@ async def html_http_error(request: Request, exc: StarletteHTTPException):
 
 @app.exception_handler(FieldDecryptError)
 async def medical_record_unreadable(request: Request, exc: FieldDecryptError):
-    # Only the reason code and path are logged: never the packet, text or key.
     log.error("medical record could not be decrypted: reason=%s path=%s", exc.reason, request.url.path)
     return _error_page(
         request,
@@ -167,7 +158,6 @@ _FALLBACK_500 = (
 
 @app.exception_handler(Exception)
 async def unexpected_error(request: Request, exc: Exception):
-    # Details stay in the server log; the page shows only a short reference.
     reference = secrets.token_hex(4)
     log.exception(
         "unexpected error ref=%s %s %s %s",
@@ -189,5 +179,4 @@ app.include_router(booking_router)
 app.include_router(admin_router)
 app.include_router(records_router)
 app.include_router(schedule_router)
-# CSS/JS/SVG only; StaticFiles never lists directories and does not follow symlinks.
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

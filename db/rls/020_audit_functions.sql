@@ -1,10 +1,3 @@
--- ==========================================================================
--- 020 - Audit journal writers
--- record_audit_event, audit_view_window, record_audit_view (audit.view, advisory lock),
--- record_auth_event (sign-in journal). Grants in 080; chain trigger and append-only in init.sql.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 CREATE OR REPLACE FUNCTION public.record_audit_event(
   event_action text,
   target_type text,
@@ -34,7 +27,6 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- only events the application itself emits, with targets the actor owns
   IF NOT (
     (event_action IN ('user.email_notifications')
       AND target_type = 'user' AND target_id = actor_id)
@@ -95,8 +87,6 @@ BEGIN
 END;
 $function$;
 
--- audit.view: views of /admin/audit are journaled with the filter bit mask, never the values.
--- The same mask is written again only after audit_view_window (a constant the api can't change).
 CREATE OR REPLACE FUNCTION public.audit_view_window()
 RETURNS interval
 LANGUAGE sql
@@ -150,7 +140,6 @@ BEGIN
 END;
 $function$;
 
--- Sign-in journal, called only from the DEFINER auth functions; a journal error never changes the answer.
 CREATE OR REPLACE FUNCTION public.record_auth_event(
   event_action text,
   event_user_id integer,

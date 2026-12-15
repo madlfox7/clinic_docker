@@ -16,10 +16,6 @@ from routes.booking.book import PATIENT_LOCK_CLASS
 router = APIRouter()
 
 
-# --- Reschedule ---------------------------------------------------------------
-# Same doctor and service; one transaction: cancel the old visit, then check and insert the new one.
-
-# Patient moves per 24 h (registrars unlimited); same number in rls.sql.
 RESCHEDULE_DAILY_LIMIT = 3
 
 
@@ -125,7 +121,6 @@ def reschedule_form(request: Request, appointment_id: str):
             )
             row = cur.fetchone()
             patient = {"email": row[0], "blocked": row[1], "full_name": row[2]}
-        # Free slots of the same doctor and service; overlapping the visit being moved is fine.
         cur.execute(
             """
             SELECT s.id, s.starts_at,
@@ -229,7 +224,6 @@ def reschedule_appointment(
     conn = db_as(user)
     cur = conn.cursor()
     try:
-        # 1. owner of the visit, no lock; deadline checked here (later RLS just hides the row).
         if role == "patient":
             cur.execute(
                 """
@@ -253,16 +247,13 @@ def reschedule_appointment(
             conn.rollback()
             return RedirectResponse("/my?reschedule_error=too_late", status_code=303)
         patient_id = owner[0]
-        # 2. one patient at a time, as in booking
         cur.execute(
             "SELECT pg_advisory_xact_lock(%s::int, %s::int)", (PATIENT_LOCK_CLASS, patient_id)
         )
-        # 3. lock the visit; a parallel cancel or move leaves nothing here
         visit = _load_reschedulable(cur, user, appointment_id, lock=True)
         if visit is None:
             conn.rollback()
             return _reschedule_denied(role)
-        # the daily limit, counted under the lock and only for an own open visit
         if role == "patient":
             cur.execute("SELECT public.own_reschedules_last_day()")
             if cur.fetchone()[0] >= RESCHEDULE_DAILY_LIMIT:
@@ -277,12 +268,10 @@ def reschedule_appointment(
             if not patient_row or patient_row[0]:
                 conn.rollback()
                 return _reschedule_error(appointment_id, "patient_blocked")
-        # 4. visits with notes or prescriptions stay where they are
         cur.execute("SELECT public.appointment_has_medical_records(%s)", (appointment_id,))
         if cur.fetchone()[0]:
             conn.rollback()
             return _reschedule_error(appointment_id, "has_records")
-        # 5. the new slot: not the same slot, same doctor and service, bookable
         if new_slot_id == visit["slot_id"]:
             conn.rollback()
             return _reschedule_error(appointment_id, "same_slot")
@@ -326,8 +315,6 @@ def reschedule_appointment(
             conn.rollback()
             return _reschedule_error(appointment_id, "unavailable")
 
-        # No SAVEPOINT: record_appointment_reschedule checks both rows came from this transaction.
-        # 6. cancel the old visit first, so its own time and buffer are free
         cur.execute(
             """
             UPDATE appointments
@@ -342,7 +329,6 @@ def reschedule_appointment(
         if cur.rowcount != 1:
             conn.rollback()
             return _reschedule_denied(role)
-        # 7. taken / overlap checks after the cancel
         cur.execute("SELECT public.scheduled_slot_is_taken(%s)", (new_slot_id,))
         if cur.fetchone()[0]:
             conn.rollback()
@@ -362,7 +348,6 @@ def reschedule_appointment(
         if cur.fetchone():
             conn.rollback()
             return _reschedule_error(appointment_id, "overlap")
-        # 8. insert exactly like booking; RLS INSERT runs is_valid_free_slot
         cur.execute(
             """
             INSERT INTO appointments (
@@ -384,11 +369,9 @@ def reschedule_appointment(
             conn.rollback()
             return _reschedule_error(appointment_id, "unavailable")
         new_id = inserted[0]
-        # 9. the journal event checks the pair again; 42501 rolls everything back
         cur.execute(
             "SELECT public.record_appointment_reschedule(%s, %s)", (appointment_id, new_id)
         )
-        # 10. mail data for both visits, before COMMIT (a failure here is not fatal)
         old_notice = new_notice = None
         cur.execute("SAVEPOINT reschedule_notice")
         try:
@@ -398,7 +381,6 @@ def reschedule_appointment(
             log.exception("could not prepare reschedule email")
             cur.execute("ROLLBACK TO SAVEPOINT reschedule_notice")
             old_notice = new_notice = None
-        # 11. one COMMIT
         conn.commit()
     except psycopg2.errors.UniqueViolation:
         conn.rollback()

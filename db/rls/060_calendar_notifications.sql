@@ -1,10 +1,3 @@
--- ==========================================================================
--- 060 - Calendar names and email notifications
--- calendar_patient_email, calendar_patient_name, appointment_notice,
--- own_email_notifications, set_own_email_notifications. REVOKE in 080, GRANT in 120.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 CREATE OR REPLACE FUNCTION public.calendar_patient_email(
   target_patient_id integer,
   target_doctor_id integer
@@ -46,7 +39,6 @@ BEGIN
 END;
 $function$;
 
--- Same rule as calendar_patient_email, for the patient's name.
 CREATE OR REPLACE FUNCTION public.calendar_patient_name(
   target_patient_id integer,
   target_doctor_id integer

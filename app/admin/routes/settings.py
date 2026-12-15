@@ -116,7 +116,6 @@ def update_session_settings(request: Request, idle_minutes: str = Form("")):
     try:
         with conn:
             with conn.cursor() as cur:
-                # The DEFINER function checks the admin, updates and journals in one transaction.
                 cur.execute("SELECT public.set_session_idle_minutes(%s)", (minutes,))
     except (psycopg2.errors.CheckViolation, psycopg2.errors.InvalidParameterValue):
         return RedirectResponse("/admin/settings?error=invalid_idle", status_code=303)
@@ -137,7 +136,6 @@ def update_change_deadline(request: Request, deadline_hours: str = Form("")):
     try:
         with conn:
             with conn.cursor() as cur:
-                # The DEFINER function checks the admin, updates and journals in one transaction.
                 cur.execute("SELECT public.set_patient_change_deadline_hours(%s)", (hours,))
     except (psycopg2.errors.CheckViolation, psycopg2.errors.InvalidParameterValue):
         return RedirectResponse("/admin/settings?error=invalid_deadline", status_code=303)

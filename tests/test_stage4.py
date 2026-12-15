@@ -1274,7 +1274,6 @@ def test_medical_records_are_scoped_and_audited():
 				"AND a.starts_at > now() - interval '12 months'"
 			)
 			if still_own == "0":
-				# only a cancelled visit left: no longer this doctor's patient
 				assert "patient_unavailable" in str(cancelled_history.url)
 			else:
 				assert "cancelled" in cancelled_history.text
@@ -1499,7 +1498,6 @@ def test_only_doctor_can_complete_own_started_visit():
 		assert "UPDATE 1" in done.stdout
 		assert _status(visit) == "completed"
 
-		# completed is final: nobody can cancel or reopen it
 		for role, email in (
 			("app_patient", PAT),
 			("app_registrar", REG),
@@ -2128,8 +2126,6 @@ def test_admin_cannot_approve_a_past_time_off_request():
 		psql(f"DELETE FROM time_off_requests WHERE id = {int(request_id)}")
 
 
-
-
 def test_admin_time_off_keeps_cancelled_appointments_with_notes():
 	"""Closing time off must not 500 when a cancelled visit still has notes."""
 	doctor_id = psql(
@@ -2373,7 +2369,6 @@ def test_doctor_pending_time_off_rejects_overlapping_dates():
 				"""
 			) == "1"
 
-			# Exact same dates
 			exact = doctor.post(
 				"/doctor/time-off-requests",
 				data={
@@ -2394,7 +2389,6 @@ def test_doctor_pending_time_off_rejects_overlapping_dates():
 				"""
 			) == "0"
 
-			# Partial overlap: existing 250-252 vs new 251-253
 			partial_start = psql("SELECT CURRENT_DATE + 251")
 			partial_end = psql("SELECT CURRENT_DATE + 253")
 			partial = doctor.post(
@@ -2415,7 +2409,6 @@ def test_doctor_pending_time_off_rejects_overlapping_dates():
 				"""
 			) == "0"
 
-			# Non-overlapping range still succeeds
 			free_start = psql("SELECT CURRENT_DATE + 260")
 			free_end = psql("SELECT CURRENT_DATE + 262")
 			free = doctor.post(
@@ -2923,7 +2916,6 @@ def test_visit_notes_keep_medical_text_off_appointment_status():
 		assert NOTE_DOCTOR1_PATIENT_A not in psql(
 			f"SELECT status FROM appointments WHERE id = {created['appointment_a_id']}"
 		)
-		# body holds an encrypted packet, never the note text itself
 		stored_a = psql(f"SELECT body FROM visit_notes WHERE id = {created['note_a_id']}")
 		stored_b = psql(f"SELECT body FROM visit_notes WHERE id = {created['note_b_id']}")
 		assert is_packet(stored_a) and NOTE_DOCTOR1_PATIENT_A not in stored_a
@@ -2970,7 +2962,6 @@ def test_visit_notes_keep_medical_text_off_appointment_status():
 			"""
 		) == "2"
 
-		# The DB accepts only encrypted packets; the 4000-char plaintext limit is in the api.
 		for (table, source_id), (label, value) in (
 			(pair, case)
 			for pair in (("visit_notes", created["note_a_id"]), ("prescriptions", created["note_a_id"]))
@@ -3233,7 +3224,6 @@ def test_registrar_day_list_doctor_calendar_and_time_off_approval():
 			)
 			assert "cancelled" in registrar_cancelled.text
 
-			# Non-overlapping day for the rejected request, so both submissions succeed.
 			rejected_day = psql("SELECT CURRENT_DATE + 400")
 			for comment, day in (
 				(approved_comment, selected_day),
@@ -4470,17 +4460,14 @@ def test_logout_requires_post_with_csrf_token():
 	with client() as c:
 		login(c, PAT2)
 		assert c.get("/my").url.path == "/my"
-		# GET no longer logs out: 405 and the session stays valid.
 		get = c.get("/logout")
 		assert get.status_code == 405
 		assert c.get("/my").url.path == "/my"
-		# POST without a token or with a wrong one is rejected and keeps the session.
 		missing = c.post("/logout", csrf=False)
 		assert missing.status_code == 403
 		wrong = c.post("/logout", data={"csrf_token": "x" * 43})
 		assert wrong.status_code == 403
 		assert c.get("/my").url.path == "/my"
-		# The menu carries the POST form with the session token, not a link.
 		cabinet = c.get("/me").text
 		assert 'href="/logout"' not in cabinet
 		form = re.search(r'<form[^>]*method="post" action="/logout"[^>]*><input type="hidden" name="csrf_token" value="([^"]+)">', cabinet)

@@ -21,7 +21,6 @@ class FakeSource:
         self.modes = {key: "A" for key in chainlib.TRIGGERS}
         self.head_override = None
         self.add(rows)
-        # the rows given here were there at migration (genesis), unless told otherwise
         self.genesis_rows = rows if genesis_rows is None else genesis_rows
 
     def add(self, count=1):

@@ -17,7 +17,6 @@ from routes.auth.access import require_user
 router = APIRouter()
 
 
-# Advisory lock (class, patient id), same key as in rls.sql: one booking/move per patient at a time.
 PATIENT_LOCK_CLASS = 1
 
 
@@ -330,7 +329,6 @@ def cancel_appointment(
     if denied:
         return denied
     role = user["role"]
-    # return_to only ever matches the word "calendar"; no URL comes from the client.
     from_calendar = role == "registrar" and return_to == "calendar"
 
     def registrar_back(key, value, doctor_id, service_id):
@@ -392,7 +390,6 @@ def cancel_appointment(
             conn.close()
             return RedirectResponse("/my?cancel_error=1", status_code=303)
         if not before_deadline:
-            # Own, scheduled and ahead, but past the change deadline.
             cur.close()
             conn.close()
             return RedirectResponse("/my?cancel_error=too_late", status_code=303)

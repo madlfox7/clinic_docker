@@ -22,21 +22,18 @@ idx = {int(n): i for i, n in enumerate(nums)}
 if not (140 in idx and 170 in idx and idx[140] < idx[170]): errs.append("140 must be included before 170")
 if 160 in idx and 170 in idx and not idx[160] < idx[170]: errs.append("160 must precede 170")
 text = "\n".join((parts_dir / l.split("rls/")[1]).read_text() for l in inc if l not in bad)
-# final definition of each policy = last CREATE POLICY in include order
 final = {}
 for m in re.finditer(r"CREATE POLICY (\w+) ON ([\w.]+)(.*?);", text, re.S):
     final[(m.group(2), m.group(1))] = m.group(3)
 reg = final.get(("public.appointments", "appointments_registrar_update"), "")
 if "starts_at > CURRENT_TIMESTAMP" not in reg or "WITH CHECK (status = 'cancelled')" not in re.sub(r"\s+", " ", reg):
     errs.append("appointments_registrar_update is not the strict 170 version in the final order")
-# every SECURITY DEFINER function must be revoked from PUBLIC (same transaction)
 for m in re.finditer(r"CREATE (?:OR REPLACE )?FUNCTION public\.(\w+)\((.*?)\)\s*RETURNS\s+(\w+).*?SECURITY DEFINER", text, re.S):
     name = m.group(1)
     if m.group(3).lower() == "trigger":
-        continue  # trigger functions cannot be called directly
+        continue
     if not re.search(rf"REVOKE ALL ON FUNCTION public\.{name}\(.*?\)\s+FROM[^;]*PUBLIC", text, re.S):
         errs.append(f"SECURITY DEFINER public.{name} has no REVOKE ALL ... FROM PUBLIC")
-# RLS on tables that hold patient data
 for t in ("appointments","visit_notes","prescriptions","patient_profiles"):
     init = (root / "db/init.sql").read_text()
     exists = re.search(rf"CREATE TABLE IF NOT EXISTS (?:public\.)?{t}\b", init + text)

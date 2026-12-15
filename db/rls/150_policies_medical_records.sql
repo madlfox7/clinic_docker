@@ -1,10 +1,3 @@
--- ==========================================================================
--- 150 - RLS policies: visit notes and prescriptions
--- Drops the old 4-argument is_valid_free_slot; patient and doctor policies on
--- visit_notes and prescriptions.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 DROP FUNCTION IF EXISTS public.is_valid_free_slot(integer, integer, timestamp, timestamp);
 
 DROP POLICY IF EXISTS patient_notes ON public.visit_notes;

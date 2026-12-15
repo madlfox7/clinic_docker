@@ -1,9 +1,4 @@
 #!/usr/bin/env sh
-# Public demo of the local stand through ngrok (experiments/ngrok_demo.sh on|off).
-#   experiments/ngrok_demo.sh on    start with the tunnel address, run ngrok (Ctrl+C closes it)
-#   experiments/ngrok_demo.sh off   start again with the .env settings (tunnel off)
-# NGROK_DOMAIN (env or .env) is the reserved domain; the authtoken is never read or printed here.
-# Exit codes: 0 ok, 1 config error, 2 usage, else ngrok's own code.
 set -eu
 umask 077
 cd "$(dirname "$0")/.."
@@ -14,7 +9,6 @@ COMPOSE="${COMPOSE:-docker compose}"
 MAKE="${MAKE:-make}"
 PYTHON="${PYTHON:-python3}"
 
-# Published HTTPS port of the proxy; the HTTP port only answers 308 (a loop).
 proxy_https_port() {
   $COMPOSE config --format json | "$PYTHON" -c '
 import json, sys
@@ -30,7 +24,6 @@ print(ports[0]["published"])
 '
 }
 
-# What the running stand really uses (sudo drops env vars); only these two non-secret ones are read.
 effective_value() {
   $COMPOSE exec -T "$1" printenv "$2" 2>/dev/null | tr -d '\r' | tail -n 1
 }
@@ -57,7 +50,6 @@ ngrok_on() {
   NGROK_DOMAIN="$(env_or_dotenv NGROK_DOMAIN)"
   [ -n "$NGROK_DOMAIN" ] \
     || tls_fail "NGROK_DOMAIN is not set; add NGROK_DOMAIN=<your-domain>.ngrok-free.dev to .env (the domain from the ngrok dashboard)"
-  # The same rules as PUBLIC_BASE_URL in tunnel mode: a bare lower-case domain.
   case "$NGROK_DOMAIN" in
     *://*|*/*|*:*) tls_fail "NGROK_DOMAIN must be the bare domain (like name.ngrok-free.dev), without https://, port or path" ;;
   esac
@@ -74,7 +66,6 @@ ngrok_on() {
     tls_fail "ngrok config check failed; run: ngrok config add-authtoken <token from the ngrok dashboard>"
   fi
   if [ -z "${NGROK_AUTHTOKEN:-}" ]; then
-    # Only checks that an authtoken line exists; the value is never read.
     config_file="$(printf '%s\n' "$check_out" | sed -n 's/^Valid configuration file at //p' | tail -n 1)"
     if [ -z "$config_file" ] || ! [ -f "$config_file" ] \
       || ! grep -Eq '^[[:space:]]*authtoken:[[:space:]]*[^[:space:]#"'"'"']' "$config_file"; then
@@ -97,7 +88,6 @@ ngrok_on() {
   echo "        PUBLIC: anyone with the link reaches the stand. Close the tunnel after the demo."
   echo "        Ctrl+C closes the tunnel; the stand keeps running with the tunnel links until: experiments/ngrok_demo.sh off"
   echo "ngrok http https://localhost:$https_port --url https://$NGROK_DOMAIN --upstream-tls-verify --upstream-tls-verify-cas $ca"
-  # Not exec: after Ctrl+C the reminder below is still printed.
   trap ':' INT
   rc=0
   ngrok http "https://localhost:$https_port" --url "https://$NGROK_DOMAIN" \
@@ -107,7 +97,6 @@ ngrok_on() {
 }
 
 ngrok_off() {
-  # Drop the tunnel settings of this shell too, so .env (or its default) wins.
   unset PUBLIC_BASE_URL
   CLINIC_PUBLIC_TUNNEL=0
   export CLINIC_PUBLIC_TUNNEL

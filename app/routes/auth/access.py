@@ -30,7 +30,6 @@ def _login_page(
             "registered": registered,
             "password_reset": password_reset,
             "notice": notice,
-            # Only a validated integer ever reaches the form, never the raw value.
             "doctor_id": doctor_id,
         },
         status_code=status_code,

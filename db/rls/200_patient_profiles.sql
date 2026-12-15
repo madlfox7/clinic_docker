@@ -1,10 +1,3 @@
--- ==========================================================================
--- 200 - Patient profiles
--- touch trigger, backfill, ENABLE + FORCE RLS, column grants and policies.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
--- Patient name and phone: FORCE RLS; patient and registrar edit full_name and phone only.
 CREATE OR REPLACE FUNCTION public.touch_patient_profile()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -22,7 +15,6 @@ CREATE TRIGGER patient_profiles_touch
   FOR EACH ROW
   EXECUTE FUNCTION public.touch_patient_profile();
 
--- Older patients: demo names, otherwise a placeholder to fix on /me.
 INSERT INTO public.patient_profiles (user_id, full_name, phone)
 SELECT u.id,
        CASE lower(u.email)

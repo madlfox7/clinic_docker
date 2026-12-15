@@ -175,7 +175,6 @@ class Keyring:
             sealed = _b64d(ciphertext_text) + _b64d(tag_text)
             return aead.decrypt(nonce, sealed, aad_for(key_id)).decode("utf-8")
         except (InvalidTag, binascii.Error, ValueError):
-            # Wrong row, wrong table, tampered packet or wrong key bytes.
             raise FieldDecryptError("integrity_check_failed") from None
 
     def decrypt(self, table: str, row_id: int, appointment_id: int, packet: str) -> str:

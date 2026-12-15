@@ -1,5 +1,4 @@
 #!/usr/bin/env sh
-# Create the Docker secret files in secrets/. Existing files are never overwritten.
 set -eu
 
 umask 077
@@ -26,7 +25,6 @@ else
   echo "        demo account password is in secrets/demo_password"
 fi
 
-# Medical field key "<key_id>:<64 hex>". Never overwritten; rotate with scripts/rotate_field_key.sh.
 if [ -e secrets/field_encryption_key ]; then
   echo "keep    secrets/field_encryption_key"
 else
@@ -40,7 +38,6 @@ else
   echo "created secrets/field_encryption_previous_keys (empty until the first key rotation)"
 fi
 
-# Audit: clinic_auditor DB password and the anchor HMAC key. The key is never overwritten.
 generate audit_db_password
 if [ -e secrets/audit_anchor_key ]; then
   echo "keep    secrets/audit_anchor_key"
@@ -56,10 +53,6 @@ else
   echo "created secrets/smtp_password (empty, fill in for a real SMTP server)"
 fi
 
-# --- TLS for the proxy ---------------------------------------------------------
-# CLINIC_TLS_MODE from env or .env (grep, never sourced); empty = local.
-#   local:    our CA (localhost, 127.0.0.1, ::1 only) signs the cert; ca.key never leaves the host.
-#   provided: your server.crt and server.key, only checked, never created or overwritten.
 . scripts/tls_lib.sh
 
 tls_create_ca() {
@@ -88,7 +81,6 @@ CA_CONFIG
   echo "created $TLS_DIR/ca.key, $TLS_DIR/ca.crt (local CA, 1825 days; the key never leaves this host)"
 }
 
-# Reasons to issue the server certificate again; empty = keep it.
 tls_leaf_problem() {
   if [ ! -s "$TLS_DIR/server.crt" ] || [ ! -s "$TLS_DIR/server.key" ]; then
     echo "missing"
@@ -133,7 +125,6 @@ LEAF_CONFIG
     -set_serial "0x$(openssl rand -hex 16)" -days "$leaf_days" \
     -extfile "$leaf_cfg" -extensions clinic_leaf_ext -out "$leaf_crt_new" 2>/dev/null \
     || tls_fail "could not sign the server certificate"
-  # Check the candidate before the live files are touched.
   openssl verify -x509_strict -CAfile "$TLS_DIR/ca.crt" "$leaf_crt_new" >/dev/null 2>&1 \
     || tls_fail "the new server certificate does not verify against $TLS_DIR/ca.crt"
   tls_pair_matches "$leaf_crt_new" "$leaf_key_new" \
@@ -145,7 +136,6 @@ LEAF_CONFIG
   fi
   tls_write_live "$leaf_key_new" "$leaf_crt_new"
   echo "created $TLS_DIR/server.key, $TLS_DIR/server.crt (localhost, 127.0.0.1, ::1; $leaf_days days)"
-  # Only a replaced pair can be stale in a running proxy; the first one has no proxy yet.
   if [ "$had_leaf" = yes ]; then
     : > "$TLS_DIR/.leaf_reissued"
     echo "        a running proxy needs: docker compose exec proxy nginx -s reload (make start does it)"
@@ -185,7 +175,6 @@ if [ "$TLS_MODE" = local ]; then
     echo "keep    $TLS_DIR/server.key, $TLS_DIR/server.crt"
   fi
 else
-  # provided: never generate, never overwrite.
   if [ -e "$TLS_DIR/ca.key" ]; then
     tls_warn "$TLS_DIR/ca.key is not used in provided mode, move it off this host"
   fi
@@ -198,8 +187,6 @@ echo "check   $TLS_DIR/server.crt: key, dates, $CERT_HOST in SAN, chain ($TLS_MO
 tls_cleanup
 TLS_TMP_FILES=
 
-# Each secret: 600 for the host user + a read ACL for the one container uid (chmod before setfacl).
-# No ACL: root chowns it to that uid (0400), anyone else falls back to 644 with a warning.
 chmod 700 secrets
 for entry in postgres_password:999 clinic_api_password:10001 \
   session_secret:10001 smtp_password:10001 demo_password:10001 \
@@ -226,7 +213,6 @@ for entry in postgres_password:999 clinic_api_password:10001 \
   echo "        or: sudo chown $reader_uid:$reader_uid $secret_file && sudo chmod 400 $secret_file" >&2
 done
 
-# Field keys: never world-readable; 600 + ACL for the api (uid 10001), or chown by root.
 API_UID=10001
 for key_file in secrets/field_encryption_key secrets/field_encryption_previous_keys; do
   if [ ! -O "$key_file" ]; then
@@ -245,7 +231,6 @@ for key_file in secrets/field_encryption_key secrets/field_encryption_previous_k
   echo "        Install the acl package and rerun, or: sudo chown $API_UID:$API_UID $key_file" >&2
 done
 
-# Anchor HMAC key: same, for uid 10002. Never 644: without ACL or root it stays 600 (fail closed).
 AUDIT_UID=10002
 key_file=secrets/audit_anchor_key
 if [ ! -O "$key_file" ]; then
@@ -264,7 +249,6 @@ else
   fi
 fi
 
-# Strip unused secret variables left in old .env files (values not printed).
 if [ -f .env ] && grep -E '^(POSTGRES_PASSWORD|CLINIC_API_PASSWORD|SESSION_SECRET|SMTP_PASSWORD)=' .env >/dev/null 2>&1; then
   sed -i -E '/^(POSTGRES_PASSWORD|CLINIC_API_PASSWORD|SESSION_SECRET|SMTP_PASSWORD)=/d' .env
   echo "removed leftover secret variables from .env"

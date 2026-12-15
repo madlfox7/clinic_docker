@@ -1,10 +1,3 @@
--- ==========================================================================
--- 090 - Email change: table and guard trigger
--- email_change_requests (also in init.sql, IF NOT EXISTS), reject_unconfirmed_email_change
--- trigger on users: email changes only through confirm_email_change. Table REVOKE in 120.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 CREATE TABLE IF NOT EXISTS public.email_change_requests (
   id BIGSERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,

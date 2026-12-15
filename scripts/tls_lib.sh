@@ -1,8 +1,5 @@
-# Shared TLS helpers (POSIX sh, sourced from the repo root). Never prints key material.
-
 TLS_DIR=secrets/tls
 
-# env_or_dotenv NAME: env first, else the last NAME= line of .env (grep, never sourced).
 env_or_dotenv() {
   eval "value_is_set=\${$1+x}"
   if [ -n "$value_is_set" ]; then
@@ -22,7 +19,6 @@ tls_cleanup() {
   TLS_TMP_FILES=
 }
 trap tls_cleanup EXIT INT TERM
-# tls_tmp NAME: private temp file in secrets/tls, removed on exit.
 tls_tmp() {
   tmp_file="$(mktemp "$TLS_DIR/.tmp.XXXXXX")"
   TLS_TMP_FILES="$TLS_TMP_FILES $tmp_file"
@@ -36,7 +32,6 @@ tls_warn() {
   echo "warning $*" >&2
 }
 
-# Public key of a certificate and of a private key, to compare the pair.
 tls_cert_pubkey() { openssl x509 -noout -pubkey -in "$1" 2>/dev/null; }
 tls_key_pubkey() { openssl pkey -pubout -in "$1" 2>/dev/null; }
 tls_pair_matches() {
@@ -44,7 +39,6 @@ tls_pair_matches() {
   key_pub="$(tls_key_pubkey "$2")" || return 1
   [ -n "$cert_pub" ] && [ "$cert_pub" = "$key_pub" ]
 }
-# Whole days until the certificate expires (0 when expired or unreadable).
 tls_days_left() {
   end="$(openssl x509 -noout -enddate -in "$1" 2>/dev/null | cut -d= -f2-)"
   end_s="$(date -u -d "$end" +%s 2>/dev/null)" || { echo 0; return 0; }
@@ -53,10 +47,7 @@ tls_days_left() {
 }
 tls_serial() { openssl x509 -noout -serial -in "$1" 2>/dev/null | cut -d= -f2; }
 
-# tls_parse_url: PUBLIC_URL -> URL_HOST, URL_PORT; same rules as the proxy and the api.
-# Only scheme://host[:port] with an optional trailing slash.
 tls_parse_url() {
-  # The value is not echoed: user info may carry a password.
   url_bad=PUBLIC_BASE_URL
   url_nl='
 '
@@ -110,7 +101,6 @@ tls_parse_url() {
   esac
 }
 
-# tls_settings: TLS_MODE, PUBLIC_URL, URL_HOST, URL_PORT, HTTPS_ONLY, PROXY_PORT, TLS_PORT.
 tls_settings() {
   TLS_MODE="$(env_or_dotenv CLINIC_TLS_MODE)"
   [ -n "$TLS_MODE" ] || TLS_MODE=local
@@ -125,19 +115,16 @@ tls_settings() {
   PROXY_PORT="$(env_or_dotenv CLINIC_PROXY_PORT)"
   TLS_PORT="$(env_or_dotenv CLINIC_PROXY_TLS_PORT)"
   tls_parse_url
-  # CLINIC_PUBLIC_TUNNEL: the public address is an ngrok tunnel.
   PUBLIC_TUNNEL="$(env_or_dotenv CLINIC_PUBLIC_TUNNEL)"
   case "$PUBLIC_TUNNEL" in
     1|true) PUBLIC_TUNNEL=1 ;;
     ''|0|false) PUBLIC_TUNNEL=0 ;;
     *) tls_fail "CLINIC_PUBLIC_TUNNEL must be 1 or 0, got '$PUBLIC_TUNNEL'" ;;
   esac
-  # Name the stand cert must carry: the PUBLIC_BASE_URL host, or localhost behind a tunnel.
   CERT_HOST="$URL_HOST"
   [ "$PUBLIC_TUNNEL" = 0 ] || CERT_HOST=localhost
 }
 
-# Mismatch: error in local mode, warning in provided mode.
 tls_port_problem() {
   if [ "$TLS_MODE" = local ]; then
     tls_fail "$1"
@@ -145,8 +132,6 @@ tls_port_problem() {
   tls_warn "$1"
 }
 
-# Ports must match PUBLIC_BASE_URL (the redirect and mail links use its port).
-# 0 when HOST (no brackets) is an IPv4 or IPv6 literal.
 tls_host_is_ip() {
   case "$1" in
     *:*) return 0 ;;
@@ -155,7 +140,6 @@ tls_host_is_ip() {
   return 0
 }
 
-# Tunnel mode: local CA only, a real https domain on the default port.
 tls_check_tunnel() {
   [ "$TLS_MODE" = local ] || tls_fail "CLINIC_PUBLIC_TUNNEL=1 works only with CLINIC_TLS_MODE=local"
   case "$PUBLIC_URL" in
@@ -197,7 +181,6 @@ tls_check_settings() {
   fi
 }
 
-# tls_name_matches CERT HOST: also needs the "does match" line (old OpenSSL returned 0).
 tls_name_matches() {
   if tls_host_is_ip "$2"; then name_flag=-checkip; else name_flag=-checkhost; fi
   name_out="$(openssl x509 -noout -in "$1" "$name_flag" "$2" 2>/dev/null)" || return 1
@@ -207,8 +190,6 @@ tls_name_matches() {
   return 1
 }
 
-# tls_check_pair KEY CERT [KEY_LABEL CERT_LABEL]: exit 1 on error.
-#   local: chain against secrets/tls/ca.crt; provided: leaf + intermediates, trust CLINIC_TLS_CA_FILE or the system store.
 tls_check_pair() {
   key_label="${3:-$1}"
   cert_label="${4:-$2}"
@@ -252,7 +233,6 @@ tls_check_pair() {
     || tls_fail "the certificate chain does not verify (system trust store${ca_file:+ or CLINIC_TLS_CA_FILE}); server.crt must be the full chain"
 }
 
-# tls_backup_live: copy the live pair to secrets/tls/backup-<UTC>/ (dir in TLS_BACKUP_DIR).
 tls_backup_live() {
   TLS_BACKUP_DIR="$TLS_DIR/backup-$(date -u +%Y%m%dT%H%M%SZ)"
   suffix=1
@@ -270,7 +250,6 @@ tls_backup_live() {
   echo "backup  $TLS_BACKUP_DIR"
 }
 
-# tls_write_live KEY CERT: write in place (same inode for the Compose secrets), key first.
 tls_write_live() {
   cat "$1" > "$TLS_DIR/server.key"
   cat "$2" > "$TLS_DIR/server.crt"

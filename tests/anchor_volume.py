@@ -79,7 +79,7 @@ def remove_volume() -> None:
         gone = subprocess.run(["docker", "volume", "rm", name], capture_output=True, text=True, timeout=120)
         if gone.returncode == 0:
             return
-        time.sleep(2)    # a one-off container may still hold it for a moment
+        time.sleep(2)
     raise AssertionError(gone.stderr)
 
 

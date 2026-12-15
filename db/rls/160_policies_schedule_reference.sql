@@ -1,9 +1,3 @@
--- ==========================================================================
--- 160 - RLS policies: schedule and reference tables
--- slots, users, clinic_settings, services, work_hours, time_off, holidays, time_off_requests.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 DROP POLICY IF EXISTS slots_patient_select ON public.slots;
 DROP POLICY IF EXISTS slots_registrar_select ON public.slots;
 DROP POLICY IF EXISTS slots_doctor_select ON public.slots;

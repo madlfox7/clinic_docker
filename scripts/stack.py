@@ -41,7 +41,6 @@ TEST_FILES = os.environ.get("TEST_FILES", " ".join([
 ]))
 PYTEST_ARGS = os.environ.get("PYTEST_ARGS", "-q")
 
-# Anonymous volumes have 64-hex names; nothing else is ever removed by name.
 ANON_VOLUME = re.compile(r"[0-9a-f]{64}")
 
 
@@ -285,7 +284,6 @@ def wipe_stack(down_args):
             stopped()
             raise Stop
 
-    # Deleting starts here, only after the chain was closed.
     say(" ".join([COMPOSE_TEXT, "down", "-v"] + down_args))
     if compose("down", "-v", *down_args).returncode != 0:
         raise Stop

@@ -1,10 +1,3 @@
--- ==========================================================================
--- 080 - EXECUTE grants for 010-070, admin password reset
--- REVOKE FROM PUBLIC / GRANT EXECUTE for the functions above; admin_request_password_reset;
--- revoke_patient_password_reset (its grant is in 120).
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 REVOKE ALL ON FUNCTION public.current_patient_is_active() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.scheduled_slot_is_taken(integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.doctor_is_active(integer) FROM PUBLIC;
@@ -111,7 +104,6 @@ GRANT EXECUTE ON FUNCTION public.is_valid_free_slot(
 ) TO app_patient, app_registrar;
 GRANT EXECUTE ON FUNCTION public.record_audit_event(text, text, integer)
   TO app_patient, app_doctor, app_registrar, app_admin;
--- audit.view: admins only; audit_view_window is granted to nobody.
 GRANT EXECUTE ON FUNCTION public.record_audit_view(integer) TO app_admin;
 REVOKE ALL ON FUNCTION public.admin_request_password_reset(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_request_password_reset(integer) TO app_admin;

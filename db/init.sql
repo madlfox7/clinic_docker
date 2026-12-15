@@ -1,8 +1,6 @@
 
 
 
-
-
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
@@ -66,7 +64,6 @@ CHECK (auth_version >= 0);
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_unique
 ON users (lower(email));
 
--- Email confirmation; NULL = not confirmed. Old accounts are backfilled once, a restart never confirms.
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -81,7 +78,6 @@ BEGIN
 END
 $$;
 
--- One-time confirmation links: only the sha256 of the raw token is stored.
 CREATE TABLE IF NOT EXISTS email_verification_tokens (
   id BIGSERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -94,7 +90,6 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
 CREATE INDEX IF NOT EXISTS email_verification_tokens_user_idx
   ON email_verification_tokens (user_id, created_at DESC);
 
--- Resend requests: email/source hashes only, kept one day.
 CREATE TABLE IF NOT EXISTS email_verification_attempts (
   id BIGSERIAL PRIMARY KEY,
   email_fingerprint BYTEA NOT NULL,
@@ -107,7 +102,6 @@ CREATE INDEX IF NOT EXISTS email_verification_attempts_email_idx
 CREATE INDEX IF NOT EXISTS email_verification_attempts_source_idx
   ON email_verification_attempts (source_fingerprint, requested_at);
 
--- POST /register attempts: email/source hashes only, kept one day.
 CREATE TABLE IF NOT EXISTS registration_attempts (
   id BIGSERIAL PRIMARY KEY,
   email_fingerprint BYTEA NOT NULL,
@@ -119,7 +113,6 @@ CREATE INDEX IF NOT EXISTS registration_attempts_source_idx
 CREATE INDEX IF NOT EXISTS registration_attempts_email_idx
   ON registration_attempts (email_fingerprint, requested_at);
 
--- Patient name and phone. Grants and RLS in rls.sql; CHECKs mirror the api validators.
 CREATE TABLE IF NOT EXISTS patient_profiles (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   full_name TEXT NOT NULL,
@@ -142,7 +135,6 @@ CREATE TABLE IF NOT EXISTS email_change_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Email-change limiter: one row per allowed request, kept for a day.
 CREATE TABLE IF NOT EXISTS email_change_attempts (
   id BIGSERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -162,7 +154,6 @@ INSERT INTO clinic_settings (id, address, phone)
 VALUES (1, 'Educational stand', '000-00-00')
 ON CONFLICT (id) DO NOTHING;
 
--- Idle timeout in minutes (5-120, default 30); change only via set_session_idle_minutes.
 ALTER TABLE clinic_settings
   ADD COLUMN IF NOT EXISTS session_idle_minutes INTEGER NOT NULL DEFAULT 30;
 DO $$
@@ -179,7 +170,6 @@ BEGIN
 END
 $$;
 
--- Patient change deadline in hours (0-48, default 2); change only via set_patient_change_deadline_hours.
 ALTER TABLE clinic_settings
   ADD COLUMN IF NOT EXISTS patient_change_deadline_hours INTEGER NOT NULL DEFAULT 2;
 DO $$
@@ -407,7 +397,6 @@ CREATE TABLE IF NOT EXISTS holidays (
 );
 
 
---this one for rls
 CREATE TABLE IF NOT EXISTS appointments (
   id SERIAL PRIMARY KEY,
   slot_id INTEGER NOT NULL REFERENCES slots(id),
@@ -416,7 +405,6 @@ CREATE TABLE IF NOT EXISTS appointments (
     CHECK (status IN ('scheduled', 'completed', 'cancelled'))
 );
 
--- upgrade older databases: allow 'completed'
 DO $$
 BEGIN
   IF EXISTS (
@@ -461,7 +449,6 @@ BEGIN
 END
 $$;
 
--- a completed visit keeps its slot taken, like a scheduled one
 CREATE UNIQUE INDEX IF NOT EXISTS appointments_one_scheduled_per_slot
 ON appointments (slot_id)
 WHERE status IN ('scheduled', 'completed');
@@ -646,12 +633,7 @@ BEGIN
   END IF;
 END
 $$;
-----------------------------
 
-
-
-
----this one for rls
 
 CREATE TABLE IF NOT EXISTS visit_notes (
   id SERIAL PRIMARY KEY,
@@ -665,7 +647,6 @@ ALTER TABLE public.visit_notes
   DROP CONSTRAINT IF EXISTS visit_notes_appointment_id_key;
 DROP INDEX IF EXISTS public.visit_notes_appointment_id_key;
 
---this one for rls
 CREATE TABLE IF NOT EXISTS prescriptions (
   id SERIAL PRIMARY KEY,
   appointment_id INTEGER NOT NULL REFERENCES appointments(id),
@@ -674,8 +655,6 @@ CREATE TABLE IF NOT EXISTS prescriptions (
   body TEXT NOT NULL
 );
 
--- body = fe2 AES-256-GCM packet from the api, bound to table, row and appointment.
--- NOT VALID: old volumes keep working until the api migrates plaintext/fe1 rows.
 ALTER TABLE public.visit_notes DROP CONSTRAINT IF EXISTS visit_notes_body_length_check;
 ALTER TABLE public.prescriptions DROP CONSTRAINT IF EXISTS prescriptions_body_length_check;
 ALTER TABLE public.visit_notes DROP CONSTRAINT IF EXISTS visit_notes_body_encrypted_check;
@@ -723,8 +702,6 @@ CREATE TABLE IF NOT EXISTS audit_events (
 CREATE INDEX IF NOT EXISTS audit_events_created_at_idx
   ON audit_events (created_at DESC, id DESC);
 
--- Sign-in events go here too; anonymous ones have no actor, the email is never stored.
--- No FK to users: the journal must not depend on rows that can be deleted.
 DO $$
 DECLARE
   fk record;
@@ -742,7 +719,6 @@ $$;
 ALTER TABLE audit_events ALTER COLUMN actor_user_id DROP NOT NULL;
 ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS reason TEXT;
 ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS source TEXT;
--- Rebuild the CHECK only if its definition changed (no rescan on a normal start).
 DO $$
 BEGIN
   IF EXISTS (
@@ -790,7 +766,6 @@ BEGIN
   END IF;
 END
 $$;
--- Rebuild the reasons CHECK only when the newest reason is missing.
 DO $$
 BEGIN
   IF EXISTS (
@@ -846,10 +821,8 @@ CREATE INDEX IF NOT EXISTS audit_events_rate_limited_idx
   ON audit_events (created_at)
   WHERE action = 'auth.rate_limited';
 
--- Old/new value: idle timeout, change deadline, reschedule (old/new appointment id).
 ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS old_value INTEGER;
 ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS new_value INTEGER;
--- Old volumes: drop and recreate the CHECK once; an up-to-date one is left alone.
 DO $$
 BEGIN
   IF EXISTS (
@@ -887,8 +860,6 @@ BEGIN
 END
 $$;
 
--- One reschedule event per old and per new visit; old duplicates skip the index with a warning.
--- tests/test_hardening.py runs the block between the markers.
 -- BEGIN reschedule_unique
 DO $$
 BEGIN
@@ -916,19 +887,14 @@ END
 $$;
 -- END reschedule_unique
 
--- The daily patient reschedule limit counts these rows.
 CREATE INDEX IF NOT EXISTS audit_events_reschedule_actor_idx
   ON audit_events (actor_user_id, created_at)
   WHERE action = 'appointment.reschedule';
 
--- audit.view dedup: last view of one admin with one filter mask.
 CREATE INDEX IF NOT EXISTS audit_events_view_actor_idx
   ON audit_events (actor_user_id, target_id, created_at)
   WHERE action = 'audit.view';
 
--- ---------------------------------------------------------------------------
--- Audit hash chain: row_hash = hash(prev_hash, canon(row)), ordered by seq.
--- Anchors outside the DB (audit_anchor) catch a recomputed chain. Grants are in rls.sql.
 ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS seq bigint;
 ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS prev_hash bytea;
 ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS row_hash bytea;
@@ -944,7 +910,6 @@ CREATE TABLE IF NOT EXISTS audit_chain_head (
 );
 REVOKE ALL ON TABLE public.audit_chain_head FROM PUBLIC;
 
--- One canonical field: '<length in bytes>:<UTF-8 bytes>', NULL = '-'.
 CREATE OR REPLACE FUNCTION public.audit_canon_field(v text)
 RETURNS bytea
 LANGUAGE sql
@@ -957,7 +922,6 @@ AS $$
   END
 $$;
 
--- Canonical form v1 of a journal row (no ::text dates, no row_to_json); Python twin: audit/canon.py.
 CREATE OR REPLACE FUNCTION public.audit_canon_v1(
   p_seq bigint, p_id bigint, p_created_at timestamptz, p_actor_user_id integer,
   p_actor_role text, p_action text, p_target_type text, p_target_id integer,
@@ -983,7 +947,6 @@ AS $$
     || public.audit_canon_field(p_new_value::text)
 $$;
 
--- The one place that names the hash algorithm of the chain (v1: SHA-256).
 CREATE OR REPLACE FUNCTION public.audit_row_hash_v1(p_prev bytea, p_canon bytea)
 RETURNS bytea
 LANGUAGE sql
@@ -993,7 +956,6 @@ AS $$
   SELECT sha256(p_prev || p_canon)
 $$;
 
--- The first prev_hash of a chain: hash of the 16 raw bytes of chain_id.
 CREATE OR REPLACE FUNCTION public.audit_genesis_hash_v1(p_chain uuid)
 RETURNS bytea
 LANGUAGE sql
@@ -1003,8 +965,6 @@ AS $$
   SELECT sha256(uuid_send(p_chain))
 $$;
 
--- BEFORE INSERT: chain values and created_at are always overwritten; the head lock lasts until COMMIT.
--- Rule: the journal insert is the last locking step of a transaction.
 CREATE OR REPLACE FUNCTION public.audit_chain_before_insert()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1032,8 +992,6 @@ END
 $$;
 REVOKE ALL ON FUNCTION public.audit_chain_before_insert() FROM PUBLIC;
 
--- Genesis and chain constraints in one DO block under ACCESS EXCLUSIVE.
--- Rows with seq but no head: no rebuild, that would launder a forgery.
 DO $$
 DECLARE
   r record;
@@ -1099,7 +1057,6 @@ BEGIN
 END
 $$;
 
--- Append-only journal: these triggers stop even the superuser and owner; verify_audit checks them.
 CREATE OR REPLACE FUNCTION public.audit_append_only()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1111,7 +1068,6 @@ END;
 $function$;
 REVOKE ALL ON FUNCTION public.audit_append_only() FROM PUBLIC;
 
--- The head moves only from inside zz_audit_chain, one row forward on the same chain.
 CREATE OR REPLACE FUNCTION public.audit_chain_head_guard()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1161,7 +1117,6 @@ END
 $$;
 
 -- BEGIN audit_trigger_mode
--- Triggers fire ALWAYS (also as replica); every migrate puts 'A' back.
 DO $$
 DECLARE
   t record;

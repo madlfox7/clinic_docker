@@ -1,10 +1,3 @@
--- ==========================================================================
--- 070 - Change own password
--- change_own_patient_password (all signed-in roles), old helpers dropped.
--- REVOKE in 080, GRANT in 120.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 DROP FUNCTION IF EXISTS public.current_patient_password_hash();
 DROP FUNCTION IF EXISTS public.change_own_patient_password(text, text);
 

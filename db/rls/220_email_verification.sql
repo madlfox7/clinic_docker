@@ -1,13 +1,3 @@
--- ==========================================================================
--- 220 - Email verification
--- email_verification_token_status, confirm_email_verification, request_email_verification.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
--- Email confirmation after registration (tables in init.sql). The api reaches
--- these only as clinic_api; no role has direct rights on the tables.
-
--- GET /verify-email: only valid / invalid, never the email.
 CREATE OR REPLACE FUNCTION public.email_verification_token_status(raw_token text)
 RETURNS text
 LANGUAGE sql
@@ -31,7 +21,6 @@ AS $function$
   END;
 $function$;
 
--- POST /verify-email: take the token atomically, confirm, burn all tokens; anything else is 'invalid'.
 CREATE OR REPLACE FUNCTION public.confirm_email_verification(raw_token text)
 RETURNS text
 LANGUAGE plpgsql
@@ -49,8 +38,6 @@ BEGIN
     RETURN 'invalid';
   END IF;
 
-  -- Lock the user row first (same order as request_email_verification), then
-  -- take the token with one atomic UPDATE: two parallel confirms cannot both win.
   SELECT t.user_id INTO target_id
   FROM public.email_verification_tokens AS t
   WHERE t.token_hash = public.digest(raw_token, 'sha256');
@@ -94,7 +81,6 @@ BEGIN
 END;
 $function$;
 
--- POST /resend-verification: own limits; a new token only for an unconfirmed patient.
 CREATE OR REPLACE FUNCTION public.request_email_verification(
   candidate_email text,
   candidate_source text

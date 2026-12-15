@@ -36,7 +36,6 @@ def test_make_restart_is_stop_then_up_in_dependency_order():
     assert "did not come up running/healthy" in recipe
     start = _recipe("start")
     assert "docker compose -p stub up --build -d" in start
-    # the same steps as start around "up" (secrets, .env, reload after a new certificate)
     strip = lambda text: [l for l in text.splitlines() if " up " not in l]
     assert [l for l in strip(start)] == [l for l in strip(recipe)
                                          if l.startswith(("cp -n", "./scripts", "fail() {", "if [ -e secrets/tls"))]
@@ -53,8 +52,6 @@ def test_nginx_has_no_dynamic_resolver_and_a_static_api_upstream():
     assert len(passes) >= 4 and set(passes) == {"http://api:8000"}, passes
     assert "$" not in "".join(passes)
 
-
-# --- live, disposable stand only -------------------------------------------------
 
 def _compose(*args, timeout=300):
     return subprocess.run(["docker", "compose", *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout)
@@ -93,7 +90,7 @@ def test_live_make_restart_four_times():
         done = subprocess.run(["make", "restart", "COMPOSE=docker compose"], cwd=ROOT,
                               capture_output=True, text=True, timeout=900)
         assert done.returncode == 0, (attempt, done.stdout[-3000:], done.stderr[-3000:])
-        assert _login_page_status() == 200, attempt              # right away, no reload, no wait
+        assert _login_page_status() == 200, attempt
         assert _inspect("migrate", "{{.State.ExitCode}}") == "0", attempt
         assert _inspect("audit_prepare", "{{.State.ExitCode}}") == "0", attempt
         assert _inspect("seed", "{{.State.ExitCode}}") == "0", attempt
@@ -101,7 +98,7 @@ def test_live_make_restart_four_times():
         verify = subprocess.run(["make", "-s", "audit-verify", "COMPOSE=docker compose"], cwd=ROOT,
                                 capture_output=True, text=True, timeout=300)
         assert verify.returncode == 0, (attempt, verify.stdout + verify.stderr)
-    assert _reloads() == reloads                                  # never "nginx -s reload"
+    assert _reloads() == reloads
 
 
 @pytest.mark.skipif(PROJECT != "e6", reason="only on a disposable stand -p e6 (tunnel mode, no ngrok)")

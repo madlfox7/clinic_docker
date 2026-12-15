@@ -1,8 +1,4 @@
 #!/usr/bin/env sh
-# Rotate the medical field key; the old one stays in field_encryption_previous_keys for reading.
-# Key values are never printed.
-#
-#   ./scripts/rotate_field_key.sh [new_key_id]   # default: v<N+1>
 set -eu
 
 umask 077
@@ -34,7 +30,6 @@ if [ "$new_id" = "$current_id" ] || grep -q "^$new_id:" "$previous"; then
   exit 1
 fi
 
-# Keep the old key first, then replace the current one in place (keeps mode and ACL).
 { printf '\n'; cat "$key"; printf '\n'; } >> "$previous"
 printf '%s:%s' "$new_id" "$(openssl rand -hex 32)" > "$key"
 ./scripts/init_secrets.sh >/dev/null

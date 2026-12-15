@@ -1,13 +1,3 @@
--- ==========================================================================
--- 230 - Reschedule
--- appointment_has_medical_records, record_appointment_reschedule (advisory lock),
--- own_reschedules_last_day.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
--- Reschedule: a normal patient/registrar transaction; these two only check records and journal it.
-
--- Does a visit have notes or prescriptions (text not read); patient: own visits only.
 CREATE OR REPLACE FUNCTION public.appointment_has_medical_records(appt_id integer)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -44,7 +34,6 @@ REVOKE ALL ON FUNCTION public.appointment_has_medical_records(integer) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.appointment_has_medical_records(integer)
   TO app_patient, app_registrar;
 
--- The appointment.reschedule event; re-checks the pair, a wrong one raises 42501.
 CREATE OR REPLACE FUNCTION public.record_appointment_reschedule(old_id integer, new_id integer)
 RETURNS void
 LANGUAGE plpgsql
@@ -69,9 +58,6 @@ BEGIN
     RAISE EXCEPTION 'invalid reschedule context' USING ERRCODE = '42501';
   END IF;
 
-  -- row_xmin: both rows must be written by this very transaction (the
-  -- cancel of the old visit and the insert of the new one), so a pair made
-  -- by hand in earlier transactions cannot be reported as a move.
   SELECT a.patient_user_id, a.doctor_id, a.slot_id, a.status, s.service_id,
          a.xmin AS row_xmin
   INTO old_row
@@ -106,9 +92,6 @@ BEGIN
     RAISE EXCEPTION 'reschedule pair is not allowed' USING ERRCODE = '42501';
   END IF;
 
-  -- Daily patient limit (RESCHEDULE_DAILY_LIMIT in routes_booking.py), counted
-  -- under the patient's two-key lock (1, patient id), the same key the app
-  -- takes for booking and rescheduling; the lock is re-entrant in a session.
   PERFORM pg_advisory_xact_lock(1::int, old_row.patient_user_id::int);
   IF actor_role = 'patient' AND (
        SELECT count(*) FROM public.audit_events
@@ -133,7 +116,6 @@ REVOKE ALL ON FUNCTION public.record_appointment_reschedule(integer, integer) FR
 GRANT EXECUTE ON FUNCTION public.record_appointment_reschedule(integer, integer)
   TO app_patient, app_registrar;
 
--- How many moves the signed-in patient made in the last 24 hours.
 CREATE OR REPLACE FUNCTION public.own_reschedules_last_day()
 RETURNS integer
 LANGUAGE plpgsql

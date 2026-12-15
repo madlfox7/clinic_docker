@@ -95,7 +95,6 @@ def my_appointments(request: Request):
     )
     doctors = [{"id": row[0], "full_name": row[1]} for row in cur.fetchall()]
 
-    # Fixed SQL fragments only; every user value goes in as a parameter.
     where = ["a.patient_user_id = %s", MY_STATUS_FILTERS[status]]
     query_args = [user["id"]]
     if doctor_id is not None:
@@ -163,7 +162,6 @@ def my_appointments(request: Request):
     ]
     items_by_id = {item["id"]: item for item in items}
     if items_by_id:
-        # Records of this page only, filtered by patient as well as by RLS.
         page_ids = list(items_by_id)
         cur.execute(
             """
@@ -195,7 +193,6 @@ def my_appointments(request: Request):
             reschedule_confirmation = _load_my_confirmation(
                 cur, user["id"], confirmation_id
             )
-    # Same read event as /my/records, once per page and only when bodies will be shown.
     if any(item["notes"] or item["prescriptions"] for item in items):
         record_audit_event(cur, "medical.records.view", "patient", user["id"])
         conn.commit()
@@ -263,7 +260,6 @@ def doctor_appointments(request: Request):
     page = parse_page(params.get("page"))
     conn = db_as(user)
     cur = conn.cursor()
-    # Visibility stays with RLS appointments_doctor and doctor_visit_patients.
     cur.execute(
         """
         SELECT a.id, dp.email, svc.name, a.starts_at, a.ends_at, a.status, dp.blocked,

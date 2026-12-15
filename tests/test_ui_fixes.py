@@ -28,7 +28,6 @@ def test_home_has_no_made_up_hours():
     assert "Hours:" not in page.text
 
 
-
 def test_status_badge_classes_come_from_a_fixed_table():
     templates = ROOT / "app" / "templates"
     macro = (templates / "_status.html").read_text(encoding="utf-8")
@@ -38,9 +37,7 @@ def test_status_badge_classes_come_from_a_fixed_table():
     assert "{{ classes.get(status, 'text-bg-light border') }}\">{{ status }}</span>" in macro
     for path in templates.glob("*.html"):
         text = path.read_text(encoding="utf-8")
-        # A raw status must never be written into a class attribute.
         assert not re.search(r'class="[^"]*\{\{[^}]*status[^}]*\}\}', text.replace("classes.get(status", "")), path.name
-
 
 
 def test_admin_menu_uses_short_labels_and_keeps_every_link():
@@ -73,9 +70,6 @@ def test_week_grid_only_from_lg_and_day_list_below():
     assert "d-md-block" not in html.split("Week of", 1)[1]
 
 
-# --- guest "Book" -> login -> that doctor's slots (item 4) -------------------
-# Only ?doctor=<int>; bad values end at /me, a free-form "next" is never read.
-
 PAT = "pat@clinic.local"
 DOC = "doc@clinic.local"
 DOC2 = "doc2@clinic.local"
@@ -94,7 +88,6 @@ def _login_with(email, fields=(), query=""):
     with _client() as c:
         c.get("/login" + query)
         data = [("email", email), ("password", PASSWORD), ("csrf_token", c.csrf_token()), *fields]
-        # Raw urlencoded body so repeated fields (doctor=1&doctor=2) really are sent twice.
         return c.post(
             "/login" + query,
             content=urlencode(data),
@@ -209,9 +202,6 @@ def test_blocked_patient_with_doctor_value_stays_logged_out():
         psql(f"UPDATE users SET blocked = FALSE WHERE email = '{PAT2}'")
 
 
-# --- logout confirmation -----------------------------------------------------
-# Every logout form asks first (data-confirm in app.js).
-
 LOGOUT_CONFIRM = "Log out?"
 
 _ROLE_PAGES = {
@@ -288,14 +278,12 @@ def test_logout_forms_ask_for_confirmation(email, pages):
                 assert form["handlers"] == []
                 assert not form["inline_script"]
             assert not re.search(r"<script\b(?![^>]*\bsrc=)", page.text, re.I)
-            # Admin desktop: logout lives inside the cabinet <details>.
             if email == ADMIN and path != "/login":
                 desktop = page.text.split('<nav class="d-none d-lg-block"', 1)[1].split("</nav>", 1)[0]
                 menu = desktop.split('<details class="cabinet-menu">', 1)[1].split("</details>", 1)[0]
                 menu_forms = _logout_forms(menu)
                 assert len(menu_forms) == 1
                 assert menu_forms[0]["attrs"].get("data-confirm") == LOGOUT_CONFIRM
-            # Mobile menu always carries its own logout form.
             mobile = page.text.split('<details class="mobile-nav', 1)[1].split("</details>", 1)[0]
             mobile_forms = _logout_forms(mobile)
             assert len(mobile_forms) == 1

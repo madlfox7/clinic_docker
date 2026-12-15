@@ -1,6 +1,4 @@
 #!/usr/bin/env sh
-# Read-only check of the proxy cert (python3 scripts/stack.py tls-check): key/cert match, dates, SAN, chain, ports.
-# Usage: scripts/tls_check.sh [KEY CERT]   (default secrets/tls/server.*)
 set -eu
 umask 077
 cd "$(dirname "$0")/.."

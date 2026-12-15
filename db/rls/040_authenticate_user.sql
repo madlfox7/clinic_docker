@@ -1,10 +1,3 @@
--- ==========================================================================
--- 040 - Sign-in: authenticate_user
--- SECURITY DEFINER password check with login_attempts rate limit and advisory lock.
--- Re-created (DROP + CREATE) on every migrate; its REVOKE/GRANT are in 080 and 120.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 DROP FUNCTION IF EXISTS public.authenticate_user(text, text);
 DROP FUNCTION IF EXISTS public.authenticate_user(text, text, text);
 CREATE FUNCTION public.authenticate_user(
@@ -76,7 +69,6 @@ BEGIN
     RETURN;
   END IF;
 
-  -- One cost-12 crypt runs whether or not the email exists.
   SELECT u.id, u.email, u.role, u.blocked, u.email_verified_at IS NOT NULL,
          u.auth_version, u.password_hash
   INTO matched_id, matched_email, matched_role, matched_blocked, matched_verified,
@@ -100,13 +92,6 @@ BEGIN
 
   password_matches := public.crypt(password_to_check, stored_hash) = stored_hash;
 
-  -- Branch order: rate limit, one crypt, success, then one failure path for
-  -- everything else. Success needs the right password on an account that is
-  -- neither blocked nor waiting for email confirmation. Unknown email, wrong
-  -- password, blocked and unverified accounts get the same answer (no row,
-  -- counter +1, one journal row), so a failed sign-in does not tell whether
-  -- the email is registered. The "unverified" column stays for the signature
-  -- and is always FALSE.
   IF user_found AND password_matches AND stored_hash IS DISTINCT FROM dummy_hash
      AND NOT matched_blocked AND matched_verified THEN
     DELETE FROM public.login_attempts
@@ -121,10 +106,6 @@ BEGIN
     RETURN;
   END IF;
 
-  -- Blocked or unverified accounts with the right password take the
-  -- bad-credentials path as a whole (attempt counter, one journal row, no row
-  -- returned); only the journal reason differs, blocked wins over unverified.
-  -- Unknown email: no account id and no email in the journal.
   PERFORM public.record_auth_event(
     'auth.login.failure',
     CASE WHEN user_found THEN matched_id END,

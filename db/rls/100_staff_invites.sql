@@ -1,9 +1,3 @@
--- ==========================================================================
--- 100 - Staff and doctor invites
--- admin_invite_staff, admin_invite_doctor, discard_undelivered_invite. Grants: 120.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 DROP FUNCTION IF EXISTS public.admin_invite_staff(text, text);
 DROP FUNCTION IF EXISTS public.admin_invite_staff(text, text, text);
 
@@ -76,7 +70,6 @@ BEGIN
     END IF;
   END IF;
 
-  -- Unconfirmed until the invite link sets a password (consume_password_reset).
   INSERT INTO public.users (email, password_hash, role, blocked, email_verified_at)
   VALUES (
     normalized_email,
@@ -168,7 +161,6 @@ BEGIN
     RETURN;
   END IF;
 
-  -- Unconfirmed until the invite link sets a password (consume_password_reset).
   INSERT INTO public.users (email, password_hash, role, blocked, email_verified_at)
   VALUES (
     normalized_email,
@@ -250,10 +242,6 @@ BEGIN
   END IF;
 
   SELECT id INTO invited_doctor_id FROM public.doctors WHERE user_id = invited_id;
-  -- The journal is append-only: the invite stays in it and the discard is a
-  -- new event by the admin who sent the invite (a doctor invite names the
-  -- doctors.id, the other invites the users.id). Without an invite event
-  -- nothing is discarded (fail closed); the warning carries no email or id.
   SELECT actor_user_id
   INTO inviter_id
   FROM public.audit_events
@@ -272,7 +260,6 @@ BEGIN
   DELETE FROM public.doctor_services WHERE doctor_id = invited_doctor_id;
   DELETE FROM public.doctors WHERE id = invited_doctor_id;
   DELETE FROM public.users WHERE id = invited_id;
-  -- Last locking step of the transaction (the chain head lock).
   INSERT INTO public.audit_events (
     actor_user_id, actor_role, action, target_type, target_id
   )

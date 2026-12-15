@@ -1,11 +1,3 @@
--- ==========================================================================
--- 180 - Sessions and clinic settings
--- revoke_own_sessions, record_session_expired, set_session_idle_minutes,
--- set_patient_change_deadline_hours.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
--- logout invalidates every cookie issued for the current account
 CREATE OR REPLACE FUNCTION public.revoke_own_sessions()
 RETURNS void
 LANGUAGE plpgsql
@@ -35,7 +27,6 @@ REVOKE ALL ON FUNCTION public.revoke_own_sessions() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.revoke_own_sessions()
   TO app_patient, app_doctor, app_registrar, app_admin;
 
--- Idle/absolute timeout event, once per account and reason in 15 minutes.
 CREATE OR REPLACE FUNCTION public.record_session_expired(
   event_reason text,
   event_source text
@@ -78,7 +69,6 @@ REVOKE ALL ON FUNCTION public.record_session_expired(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.record_session_expired(text, text)
   TO app_patient, app_doctor, app_registrar, app_admin;
 
--- The only way to change the idle timeout: checks, update and journal in one transaction.
 CREATE OR REPLACE FUNCTION public.set_session_idle_minutes(new_minutes integer)
 RETURNS integer
 LANGUAGE plpgsql
@@ -125,7 +115,6 @@ $function$;
 REVOKE ALL ON FUNCTION public.set_session_idle_minutes(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_session_idle_minutes(integer) TO app_admin;
 
--- Same for the patient change deadline.
 CREATE OR REPLACE FUNCTION public.set_patient_change_deadline_hours(new_hours integer)
 RETURNS integer
 LANGUAGE plpgsql

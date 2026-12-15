@@ -2,7 +2,6 @@
 
 from datetime import date
 
-# name, minutes, buffer. "General consultation" comes from db/init.sql.
 SEED_SERVICES = [
     ("Preventive check-up", 20, 0),
     ("Dental examination", 30, 0),
@@ -17,7 +16,6 @@ SEED_SERVICES = [
     ("Dermatology consultation", 20, 5),
 ]
 
-# email of the doctor account -> name, specialty, years
 SEED_DOCTORS = {
     "doc@clinic.local": ("Anna Ohanyan", "Therapist", 8),
     "doc2@clinic.local": ("Levon Petrosyan", "Dentist", 5),
@@ -29,7 +27,6 @@ SEED_DOCTORS = {
     "doc8@clinic.local": ("Tigran Harutyunyan", "Dermatologist", 6),
 }
 
-# who offers what
 SEED_DOCTOR_SERVICES = {
     "doc@clinic.local": ["General consultation", "Preventive check-up"],
     "doc2@clinic.local": [
@@ -45,7 +42,6 @@ SEED_DOCTOR_SERVICES = {
 
 MON_FRI = range(5)
 
-# weekday (0 = Monday), start, end, slot minutes
 SEED_WORK_HOURS = {
     "doc@clinic.local": [(d, "09:00", "12:00", 30) for d in MON_FRI],
     "doc2@clinic.local": [(d, "09:00", "11:00", 30) for d in (0, 2, 4)],
@@ -57,7 +53,6 @@ SEED_WORK_HOURS = {
     "doc8@clinic.local": [(d, "11:00", "15:00", 30) for d in (0, 1, 3, 4)],
 }
 
-# Thanksgiving is kept as it was
 SEED_HOLIDAYS = [
     (date(2026, 11, 26), "Thanksgiving"),
     (date(2026, 12, 31), "New Year's Eve"),
@@ -67,7 +62,6 @@ SEED_HOLIDAYS = [
     (date(2027, 1, 28), "Army Day"),
 ]
 
-# registrar books: patient email, doctor email, service
 SEED_APPOINTMENTS = [
     ("pat3@clinic.local", "doc3@clinic.local", "Cardiology consultation"),
     ("pat3@clinic.local", "doc7@clinic.local", "ENT consultation"),
@@ -75,7 +69,6 @@ SEED_APPOINTMENTS = [
     ("pat5@clinic.local", "doc8@clinic.local", "Dermatology consultation"),
 ]
 
-# doctor email, from, to, comment
 SEED_TIME_OFF_REQUESTS = [
     ("doc6@clinic.local", date(2027, 2, 15), date(2027, 2, 19), "Family trip"),
 ]

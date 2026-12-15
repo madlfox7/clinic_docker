@@ -90,8 +90,6 @@ def fresh_admin():
               f"DELETE FROM users WHERE id = {admin_id}")
 
 
-# --- SQL: the function and its grants ----------------------------------------------
-
 @pytest.mark.parametrize("role", sorted(OTHERS))
 def test_record_audit_view_is_refused_to_other_roles(role):
     done = _as_role(role, _user_id(OTHERS[role]), "SELECT public.record_audit_view(0)")
@@ -154,8 +152,6 @@ def test_twenty_parallel_views_write_one_event(fresh_admin):
     assert _views(admin_id, mark) == ["0"]
 
 
-# --- e2e ------------------------------------------------------------------------
-
 def test_views_are_journaled_once_per_filter_set_without_values(fresh_admin):
     email, admin_id = fresh_admin
     pat_id = _user_id(PAT)
@@ -164,19 +160,18 @@ def test_views_are_journaled_once_per_filter_set_without_values(fresh_admin):
         _login(admin, email)
         first = admin.get("/admin/audit")
         assert first.status_code == 200
-        assert _views(admin_id, mark) == ["0"]                       # 1. first view: one event
-        assert admin.get("/admin/audit").status_code == 200           # 2. F5 ...
+        assert _views(admin_id, mark) == ["0"]
+        assert admin.get("/admin/audit").status_code == 200
         newest = re.findall(r'data-audit-id="(\d+)"', first.text)
         assert newest
-        assert admin.get("/admin/audit", params={"before_id": newest[-1]}).status_code == 200  # ... paging
+        assert admin.get("/admin/audit", params={"before_id": newest[-1]}).status_code == 200
         assert _views(admin_id, mark) == ["0"]
-        assert admin.get("/admin/audit", params={"action": "auth."}).status_code == 200    # 3. new filter
+        assert admin.get("/admin/audit", params={"action": "auth."}).status_code == 200
         assert _views(admin_id, mark) == ["0", "1"]
         assert admin.get("/admin/audit", params={"action": "auth."}).status_code == 200
         assert _views(admin_id, mark) == ["0", "1"]
-        assert admin.get("/admin/audit", params={"actor": PAT}).status_code == 200          # 4. a person
+        assert admin.get("/admin/audit", params={"actor": PAT}).status_code == 200
         assert _views(admin_id, mark) == ["0", "1", "4"]
-        # bad filters are not in the mask; an unknown email still is (a search for a person)
         admin.get("/admin/audit", params={"action": "x' OR 1=1", "target_id": "abc", "before_id": "5"})
         admin.get("/admin/audit", params={"actor": f"nobody-{uuid.uuid4().hex}@example.com",
                                           "from": "2026-01-01", "to": "2026-01-02"})
@@ -231,8 +226,6 @@ def test_route_records_the_view_before_reading_and_fails_closed():
     assert "conn.commit()" in helper
 
 
-# --- -p e6 only: the window and a failed write ---------------------------------------
-
 E6_ONLY = pytest.mark.skipif(PROJECT != "e6", reason="only on the disposable stand -p e6")
 
 
@@ -247,7 +240,7 @@ def _short_window():
     try:
         yield
     finally:
-        _psql(_window_sql("10 minutes"))   # migrate (rls.sql) puts the same back
+        _psql(_window_sql("10 minutes"))
         assert _psql("SELECT public.audit_view_window()::text") == ["00:10:00"]
 
 

@@ -1,11 +1,5 @@
--- ==========================================================================
--- Row-level security, privileges and SECURITY DEFINER functions.
--- migrate runs this file with psql after init.sql and roles.sql on every start;
--- every statement is idempotent. The parts in rls/ run in exactly this order
--- inside ONE transaction: an error in any part rolls back all of them.
 -- Do not reorder: later parts replace objects created by earlier ones
 -- (e.g. appointments_registrar_update: 140, then the final version in 170).
--- ==========================================================================
 
 BEGIN;
 

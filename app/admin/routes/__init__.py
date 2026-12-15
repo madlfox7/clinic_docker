@@ -14,7 +14,6 @@ from admin.routes import (
     users,
 )
 
-# Same registration order as the former single module.
 router = APIRouter()
 router.include_router(audit.router)
 router.include_router(users.router)

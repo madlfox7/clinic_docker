@@ -37,7 +37,6 @@ from routes.auth.access import _login_page, _login_doctor_id, viewer
 router = APIRouter()
 
 
-# One answer for every failed sign-in, so the form doesn't reveal who is registered.
 LOGIN_FAILED = "Invalid email or password. If you have just registered, confirm your email first."
 
 
@@ -207,7 +206,6 @@ def register(
             **keep,
         )
 
-    # Rate limit before bcrypt, same for new and existing emails; DB error -> 503.
     try:
         conn = db()
         try:
@@ -256,14 +254,12 @@ def register(
         return _register_page(
             request, "Check the registration details.", 400, normalized_email, **keep
         )
-    # Same answer for new and existing emails; an existing owner gets a notice instead of a link.
     try:
         if outcome == "created":
             send_email_verification(normalized_email, clean_name, token)
         else:
             send_existing_account_notice(normalized_email)
     except Exception as exc:
-        # One line, no traceback: it would reveal the branch and the address.
         log.warning("could not send registration email (%s)", type(exc).__name__)
         return RedirectResponse("/login?registered=1&mail=failed", status_code=303)
     return RedirectResponse("/login?registered=1", status_code=303)
@@ -329,7 +325,6 @@ def login(
 
 
 def _verify_email_page(request: Request, token: str, error: bool, status_code: int = 200):
-    # The page never shows the email of the account behind the token.
     return templates.TemplateResponse(
         request,
         "verify_email.html",
@@ -350,7 +345,6 @@ def _verification_token_is_open(token: str) -> bool:
 
 @router.get("/verify-email")
 def verify_email_form(request: Request, token: str = ""):
-    # GET only shows a button: a mail client preview must not burn the token.
     if not RESET_TOKEN_PATTERN.fullmatch(token) or not _verification_token_is_open(token):
         return _verify_email_page(request, "", True, 400)
     return _verify_email_page(request, token, False)

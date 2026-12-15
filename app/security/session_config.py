@@ -9,17 +9,12 @@ import re
 
 _DIGITS = re.compile(r"[0-9]{1,3}")
 
-# Used only when the idle setting cannot be read from the database.
 IDLE_FALLBACK_MINUTES = 30
-# Same range as the clinic_settings_session_idle_check constraint.
 IDLE_MIN = 5
 IDLE_MAX = 120
-# Patient cancel/reschedule deadline in hours (same range as the DB check).
 DEADLINE_MIN = 0
 DEADLINE_MAX = 48
-# "seen" is rewritten (and the cookie re-sent) at most once a minute.
 SESSION_TOUCH_SECONDS = 60
-# Timestamps further in the future than this are treated as a forged or legacy cookie.
 CLOCK_SKEW_SECONDS = 60
 
 
@@ -44,7 +39,6 @@ def _same_site() -> str:
 def _https_only() -> bool:
     raw = os.environ.get("SESSION_HTTPS_ONLY")
     if raw is None:
-        # Fail safe: an api started without compose still marks the cookie Secure.
         return True
     if raw not in ("true", "false"):
         raise RuntimeError("SESSION_HTTPS_ONLY must be true or false")

@@ -105,8 +105,6 @@ def _clear_login_attempts(email: str) -> None:
     _psql(f"DELETE FROM login_attempts WHERE email_fingerprint = public.digest('{email}', 'sha256')")
 
 
-# --- R2-C-enum-blocked-msg ---------------------------------------------------
-
 def test_blocked_account_answers_like_unknown_email():
     unknown = f"nobody-{uuid.uuid4().hex}@example.com"
     _clear_login_attempts(PAT2)
@@ -154,8 +152,6 @@ def test_session_revoked_by_block_still_says_blocked():
         finally:
             _psql(f"UPDATE users SET blocked = FALSE WHERE email = '{PAT2}'")
 
-
-# --- R2-A-no-patient-name ----------------------------------------------------
 
 def test_demo_patients_have_their_names():
     for email, name, phone in ((PAT, PAT_NAME, PAT_PHONE), (PAT2, PAT2_NAME, PAT2_PHONE)):
@@ -360,8 +356,6 @@ def test_guest_and_api_roles_have_no_profile_or_user_insert():
     assert grantees == ["app_guest"]
 
 
-# --- R2-A-reg-no-email-confirm -----------------------------------------------
-
 LOGIN_FAILED = "Invalid email or password. If you have just registered, confirm your email first."
 RESENT = "If this email belongs to an unconfirmed account, we sent a new link."
 NEUTRAL_INVALID = "This confirmation link is invalid or already used. If you already confirmed your email, sign in."
@@ -445,7 +439,6 @@ def test_registration_mails_once_and_sign_in_waits_for_confirmation():
             for _ in range(2):
                 c.post("/login", data={"email": email, "password": "wrong-password"})
             page = c.post("/login", data={"email": email, "password": REG_PASSWORD})
-            # Right password on an unconfirmed account: a normal failed sign-in (401, counter kept).
             assert page.status_code == 401 and LOGIN_FAILED in page.text
             assert 'action="/resend-verification"' in page.text
             assert c.get("/me").url.path == "/login"
@@ -569,7 +562,6 @@ def test_resend_rate_limits_do_not_reveal_the_address():
                 for _ in range(7):
                     page = c.post("/resend-verification", data={"email": address})
                     assert page.status_code == 200 and RESENT in page.text
-        # one mail at registration plus five accepted resends; the rest is limited
         assert len(verification_messages(pending)) == 6
         assert len(verification_messages(unknown)) == 0
         daily = f"limit-daily-{stamp}@example.com"

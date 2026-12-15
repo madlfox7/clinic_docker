@@ -21,13 +21,10 @@ from datetime import datetime, timedelta, timezone
 
 STATUS_PATH = os.environ.get("CLINIC_AUDIT_STATUS_PATH", "/audit_status/status.json")
 MAX_BYTES = 4096
-# Same ranges as audit/anchor.py; a bad value here falls back to the default.
 INTERVAL_DEFAULT, INTERVAL_RANGE = 60, (10, 3600)
 FULL_EVERY_DEFAULT, FULL_EVERY_RANGE = 600, (60, 86400)
-# Times "in the future" more than this are not trusted (same host clock).
 FUTURE_SLACK = 60
 
-# English texts: the interface has no i18n (base.html is lang="en").
 INTEGRITY_PROBLEMS = {
     "gap": "a journal row is missing (gap in seq)",
     "hash_version": "unknown hash version of a journal row",
@@ -67,11 +64,11 @@ LOCAL_ZONE = "Asia/Yerevan"
 
 @dataclass(frozen=True)
 class Banner:
-    state: str                     # ok | broken | unchecked
-    reason: str | None = None      # problem type (broken) or UNCHECKED_REASONS key
-    text: str | None = None        # fixed text for the reason
-    seq: int | None = None         # seq of the problem
-    kind: str | None = None        # switch kind of chain_replaced
+    state: str
+    reason: str | None = None
+    text: str | None = None
+    seq: int | None = None
+    kind: str | None = None
     checked_at: str | None = None
     full_checked_at: str | None = None
     anchored_at: str | None = None
@@ -100,7 +97,7 @@ def _zone():
     try:
         from zoneinfo import ZoneInfo
         return ZoneInfo(LOCAL_ZONE)
-    except Exception:   # no tz database in the image: Yerevan is UTC+4 all year
+    except Exception:
         return timezone(timedelta(hours=4), LOCAL_ZONE)
 
 
@@ -137,7 +134,7 @@ def _read(path: str) -> bytes | None:
     except FileNotFoundError:
         return None
     except OSError:
-        raise _Invalid from None   # a symlink (ELOOP), no access, ...
+        raise _Invalid from None
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_BYTES:
@@ -152,7 +149,7 @@ def _read(path: str) -> bytes | None:
 
 def _parse(data: bytes) -> dict:
     def no_constants(name):
-        raise _Invalid   # NaN, Infinity
+        raise _Invalid
 
     try:
         doc = json.loads(data.decode("utf-8"), parse_constant=no_constants)
@@ -188,7 +185,6 @@ def _parse(data: bytes) -> dict:
 def _broken(doc: dict, common: dict) -> Banner:
     problem = doc["problem"]
     if problem is None or problem["type"] in UNCHECKED_REASONS:
-        # broken without a (known) break type: a replaced chain in the history
         if doc["replaced_history"] > 0:
             return Banner("broken", "chain_replaced", INTEGRITY_PROBLEMS["chain_replaced"], **common)
         return Banner("broken", "unknown", UNKNOWN_PROBLEM, **common)
@@ -202,7 +198,7 @@ def _broken(doc: dict, common: dict) -> Banner:
 def read_banner(path: str, now: float, interval: int, full_every: int) -> Banner:
     try:
         return _banner(path, now, interval, full_every)
-    except Exception:   # never a 500 because of the banner
+    except Exception:
         return Banner("unchecked", "invalid", UNCHECKED_REASONS["invalid"])
 
 
@@ -227,7 +223,7 @@ def _banner(path: str, now: float, interval: int, full_every: int) -> Banner:
     if doc["state"] == "broken" or doc["replaced_history"] > 0 or doc["full_ok"] is False:
         return _broken(doc, common)
     if problem is not None and problem["type"] not in UNCHECKED_REASONS:
-        return _broken(doc, common)          # "ok" or "unchecked" with a break type: not trusted
+        return _broken(doc, common)
     times = [t for t in (doc["checked_at"], doc["full_checked_at"], doc["anchored_at"]) if t is not None]
     if any(t > now + FUTURE_SLACK for t in times):
         return Banner("unchecked", "future", UNCHECKED_REASONS["future"], **common)

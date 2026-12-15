@@ -1,9 +1,3 @@
-# Short names for scripts/stack.py; the logic lives there.
-# Settings go through the environment, also from the command line:
-#   make reset CONFIRM=yes   make start COMPOSE="docker compose -p planera"
-#   COMPOSE, PYTHON, CONFIRM, RETIRE_FORCE, VERIFY_ARGS, TEST_*, PYTEST_ARGS
-# Other commands: python3 scripts/stack.py (stop, fclean, logs, ps, test, tls-check, ngrok on|off)
-
 PYTHON ?= python3
 
 start:

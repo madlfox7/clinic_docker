@@ -1,10 +1,3 @@
--- ==========================================================================
--- 030 - Password reset by email
--- Drops old signatures; request_password_reset (rate limit, advisory lock),
--- password_reset_token_status, password_reset_account_email, consume_password_reset. Grants: 120.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 DROP FUNCTION IF EXISTS public.admin_reset_user_password(integer, text);
 
 DROP FUNCTION IF EXISTS public.request_patient_password_reset(text, text);
@@ -268,9 +261,6 @@ BEGIN
     RETURN;
   END IF;
 
-  -- The link reached this mailbox, so setting a password also confirms the
-  -- email (staff invites, and the real owner taking back a pre-registered
-  -- address).
   SELECT u.email_verified_at IS NULL INTO was_unverified
   FROM public.users AS u
   WHERE u.id = target_id;

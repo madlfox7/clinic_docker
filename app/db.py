@@ -32,8 +32,6 @@ from seed_data import (
 from static_assets import static_url
 
 
-
-
 pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 log = logging.getLogger("clinic")
 templates = Jinja2Templates(directory=["templates", "admin/templates"])
@@ -65,7 +63,7 @@ PG_INT_MIN = -2_147_483_648
 PG_INT_MAX = 2_147_483_647
 MAX_SLOT_MINUTES = 24 * 60
 MAX_EMAIL_LENGTH = 254
-MAX_PASSWORD_LENGTH = 72  # hashes <=72 bytes, other bytes ignored
+MAX_PASSWORD_LENGTH = 72
 MAX_TEXT_LENGTH = 200
 MAX_RECORD_BODY_LENGTH = 4000
 NAME_MIN_LENGTH = 2
@@ -176,7 +174,6 @@ def parse_strict_int(raw, min_value: int = PG_INT_MIN, max_value: int = PG_INT_M
     if raw[0] in "+-":
         body = raw[1:]
         negative = raw[0] == "-"
-    # ASCII only: "²".isdigit() is True but int("²") raises
     if body == "" or not (body.isascii() and body.isdigit()):
         return None
     value = -int(body) if negative else int(body)
@@ -206,7 +203,6 @@ SEED_USERS = [
 
 
 def demo_password() -> str:
-    # One password for every demo account, only from the demo_password secret.
     value = read_secret("demo_password")
     if not value:
         raise RuntimeError(
@@ -283,7 +279,6 @@ def db_as_guest():
     return conn
 
 
-#
 def _session_expired(request, user_id: int, role: str, reason: str) -> None:
     """Journal one auth.session_expired event; a journal error never blocks the request."""
     try:
@@ -476,7 +471,6 @@ def seed_clinic():
                         """,
                         (name, minutes, buffer),
                     )
-                # keyed by account email, so a renamed doctor is not added twice
                 for email, (full_name, specialty, years) in SEED_DOCTORS.items():
                     cur.execute(
                         """
@@ -565,7 +559,6 @@ def seed_work_schedule(fill_catalog=True):
 
 
 def _seed_ids(emails):
-    # account id by email, read as the seed admin
     conn = db()
     try:
         with conn:
@@ -609,7 +602,6 @@ def _seed_booking(registrar_id, patient_id, doctor_user_id, service):
                 doctor = cur.fetchone()
                 if doctor is None:
                     return
-                # one seed visit per patient and doctor, whatever happened to it later
                 cur.execute(
                     """
                     SELECT 1 FROM appointments
@@ -619,9 +611,6 @@ def _seed_booking(registrar_id, patient_id, doctor_user_id, service):
                 )
                 if cur.fetchone() is not None:
                     return
-                # earliest free slot of this service 2 to 5 days ahead, so the
-                # patient can still cancel online; it must not clash with the
-                # patient's other visits
                 cur.execute(
                     """
                     SELECT s.id, s.starts_at,

@@ -49,8 +49,6 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 _ANCHOR_FILE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.log$")
 
 
-# --- the MAC: the one place that names it (HMAC-SHA256) ------------------------
-
 def line_mac(key: bytes, prev_mac: bytes, body: str) -> bytes:
     return hmac.new(key, prev_mac + body.encode("ascii"), hashlib.sha256).digest()
 
@@ -90,8 +88,6 @@ class Broken(Exception):
         return " ".join(parts)
 
 
-# --- line files (anchors and registry) -----------------------------------------
-
 @dataclass
 class Anchor:
     chain_id: str
@@ -102,7 +98,7 @@ class Anchor:
 
 @dataclass
 class Entry:
-    kind: str            # open | retire | switch
+    kind: str
     line_no: int
     chain_id: str | None = None
     genesis_at: str | None = None
@@ -120,7 +116,6 @@ class Entry:
 def _read_lines(path: Path) -> list[str]:
     data = path.read_bytes()
     if data and not data.endswith(b"\n"):
-        # a torn last line (crash mid-write) is a format error, not data
         torn = data.count(b"\n") + 1
         raise Broken("registry_format" if path.name == REGISTRY else "anchor_format",
                      detail=f"file={path.name} line={torn}")
@@ -277,16 +272,14 @@ def anchor_files(directory: Path) -> list[Path]:
     return sorted(p for p in directory.iterdir() if _ANCHOR_FILE.match(p.name))
 
 
-# --- registry state -------------------------------------------------------------
-
 @dataclass
 class RegistryState:
     entries: list[Entry] = field(default_factory=list)
-    current: str | None = None          # C: open chain (last open/switch without a later retire)
-    last_retired: Entry | None = None   # the retire entry when there is no C
+    current: str | None = None
+    last_retired: Entry | None = None
     known: set = field(default_factory=set)
-    switched_to: dict = field(default_factory=dict)   # new id -> list of switch entries
-    opened: dict = field(default_factory=dict)        # id -> number of open lines
+    switched_to: dict = field(default_factory=dict)
+    opened: dict = field(default_factory=dict)
 
 
 def registry_state(entries: list[Entry]) -> RegistryState:
@@ -312,8 +305,8 @@ def registry_state(entries: list[Entry]) -> RegistryState:
 
 @dataclass
 class Decision:
-    action: str                 # first_open | open | normal | switch | retired_check | error
-    kind: str | None = None     # switch kind / error type
+    action: str
+    kind: str | None = None
     old: str | None = None
 
 
@@ -353,8 +346,6 @@ def decide(state: RegistryState, head_chain: str, genesis_rows: int, has_registr
         return Decision("retired_check")
     return Decision("switch", "reused", old=c)
 
-
-# --- journal verification ---------------------------------------------------------
 
 def check_rows(rows, chain_id: str, prev_hash: bytes, expect_seq: int, anchors: dict | None = None):
     """Stream rows in seq order from expect_seq on, linked to prev_hash.
@@ -400,7 +391,6 @@ def check_from_anchor(source, chain_id: str, anchor: Anchor | None):
     if anchor is None:
         return check_full(source, chain_id, [])
     if anchor.seq == 0:
-        # anchored while the chain was still empty (fresh volume)
         if anchor.row_hash != canon.genesis_prev_hash(chain_id).hex():
             raise Broken("anchor_mismatch", seq=0)
         return check_full(source, chain_id, [])
@@ -427,8 +417,6 @@ def check_triggers(source) -> None:
         if mode != "A":
             raise Broken("trigger_mode", detail=f"name={name} mode={mode}")
 
-
-# --- database source (clinic_auditor) -----------------------------------------------
 
 ROW_COLUMNS = ("seq", "id", "created_at", "actor_user_id", "actor_role", "action", "target_type",
                "target_id", "reason", "source", "old_value", "new_value", "prev_hash", "row_hash",
@@ -462,7 +450,6 @@ class DbSource:
         return self._row(found) if found else None
 
     def rows_from(self, seq: int):
-        # server-side cursor: 100k rows are streamed, not loaded (§9.1)
         with self.conn.cursor(name=f"audit_rows_{uuid.uuid4().hex}") as cur:
             cur.itersize = 2000
             cur.execute(f"SELECT {', '.join(ROW_COLUMNS)} FROM public.audit_events "
@@ -481,7 +468,7 @@ class DbSource:
 
 
 def connect():
-    import psycopg2  # only inside the service image
+    import psycopg2
 
     password = Path(os.environ.get("CLINIC_AUDIT_DB_PASSWORD_FILE", "/run/secrets/audit_db_password")).read_text().strip()
     conn = psycopg2.connect(host=os.environ.get("PGHOST", "db"), user=os.environ.get("PGUSER", "clinic_auditor"),

@@ -1,10 +1,3 @@
--- ==========================================================================
--- 050 - Seed bootstrap
--- bootstrap_seed_admin, bootstrap_seed_user: used only by cli.seed through clinic_api.
--- REVOKE in 080, GRANT in 120.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 CREATE OR REPLACE FUNCTION public.bootstrap_seed_admin(
   seed_email text,
   replacement_hash text

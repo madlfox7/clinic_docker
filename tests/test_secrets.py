@@ -30,7 +30,6 @@ FORBIDDEN_ENV = (
     "FIELD_ENCRYPTION_KEY",
 )
 OLD_DEMO_PASSWORD = "password" + "123"
-# Lists of rejected weak values may name the old demo password; nothing else may.
 DENYLIST_NAMES = {"DEFAULT_REGISTRATION_PASSWORDS", "_REJECTED_SECRETS"}
 
 
@@ -125,7 +124,6 @@ def test_seed_reads_demo_password_only_from_secret_file():
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert "./secrets/demo_password" in compose
 
-    # demo_password() in the seed image: the file works, missing/empty fails even with an env value.
     script = """
 import json, os, tempfile
 import secret_files
@@ -217,7 +215,6 @@ def test_field_key_is_mounted_only_on_api_and_never_leaks():
 
 
 def test_api_refuses_to_start_without_a_valid_field_key():
-    # Import main with a private secrets dir: a bad key stops startup, env is never used.
     script = r"""
 import json, os, shutil, subprocess, sys, tempfile
 result = {"uid": os.getuid()}
@@ -314,7 +311,6 @@ def test_secret_files_are_readable_only_by_their_container_user():
         mode = path.stat().st_mode
         assert not mode & (stat.S_IROTH | stat.S_IWOTH), f"secrets/{name} is world-accessible"
         acl = subprocess.run(["getfacl", "-cpn", str(path)], capture_output=True, text=True).stdout
-        # Files handed to the container uid by the root fallback carry no ACL.
         if path.stat().st_uid == os.getuid():
             assert f"user:{uid}:r--" in acl.splitlines(), (name, acl)
             assert "other::---" in acl.splitlines(), (name, acl)

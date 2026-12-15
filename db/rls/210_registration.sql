@@ -1,10 +1,3 @@
--- ==========================================================================
--- 210 - Public registration
--- register_patient (app_guest only), note_registration_attempt.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
--- Public registration: patient, profile and 24 h token in one transaction; only app_guest may call it.
 DROP FUNCTION IF EXISTS public.register_patient(text, text, text, text);
 CREATE FUNCTION public.register_patient(
   candidate_email text,
@@ -67,12 +60,11 @@ $function$;
 REVOKE ALL ON FUNCTION public.register_patient(text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.register_patient(text, text, text, text) TO app_guest;
 
--- /register limits: 20/15 min and 100/day per source, 5/day per email; refused attempts aren't stored.
 CREATE OR REPLACE FUNCTION public.note_registration_attempt(
   candidate_email text,
   candidate_source text
 )
-RETURNS boolean            -- TRUE = limited
+RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp

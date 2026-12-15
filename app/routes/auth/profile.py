@@ -199,7 +199,7 @@ def _send_email_change(old_email: str, new_email: str, old_token: str, new_token
         "If you did not request this, you can ignore this message.\n",
     )
     if not new_token:
-        return  # address already in use: no mail to its owner
+        return
     send_account_message(
         new_email,
         "Confirm your new clinic email",
@@ -366,8 +366,6 @@ def change_own_password(
     return RedirectResponse("/me?password_changed=1", status_code=303)
 
 
-# POST only: the global CSRF check runs first, so a cross-site request or a
-# missing/wrong token cannot end the session. GET /logout answers 405.
 @router.post("/logout")
 def logout(request: Request):
     user = viewer(request)

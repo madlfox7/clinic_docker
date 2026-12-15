@@ -47,7 +47,6 @@ def _psql_run(sql: str) -> subprocess.CompletedProcess:
 
 
 def _jar_domain() -> str:
-    # cookiejar files cookies of a dotless host under "<host>.local".
     host = urlparse(BASE).hostname
     try:
         ipaddress.ip_address(host)
@@ -59,7 +58,6 @@ def _jar_domain() -> str:
 def _client(cookie=None, follow=False):
     c = CsrfClient(base_url=BASE, follow_redirects=follow, timeout=10.0)
     if cookie:
-        # Same domain the server's Set-Cookie lands on, so updates replace it.
         c.cookies.set("session", cookie, domain=_jar_domain(), path="/")
     return c
 
@@ -152,7 +150,6 @@ def test_cookie_holds_only_ids_and_timestamps():
         first = c.get("/me")
         second = c.get("/me")
         assert first.status_code == second.status_code == 200
-        # seen is refreshed at most once a minute, so no cookie is re-sent here.
         assert "set-cookie" not in second.headers
 
 
@@ -331,9 +328,6 @@ def test_default_session_env_is_accepted():
     assert out == "43200 lax False"
     env_names = compose_exec("api", ["sh", "-c", "env | cut -d= -f1"])
     assert not [name for name in env_names.split() if name.startswith("SESSION_IDLE")]
-
-
-# --- idle timeout set by the admin ---------------------------------------------
 
 
 @contextmanager

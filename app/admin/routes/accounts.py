@@ -52,7 +52,6 @@ def _set_blocked(request: Request, user_id: str, blocked: bool):
             record_audit_event(cur, action, row[0], user_id)
             conn.commit()
         except psycopg2.errors.CheckViolation:
-            # DB guard: the last active admin stays
             conn.rollback()
             return RedirectResponse("/admin/users?error=last_active_admin", status_code=303)
         return RedirectResponse("/admin/users", status_code=303)

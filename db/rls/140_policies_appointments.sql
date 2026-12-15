@@ -1,13 +1,7 @@
--- ==========================================================================
--- 140 - RLS policies: appointments
--- Drops legacy policies; patient_change_cutoff; patient/doctor/registrar/admin policies.
 -- NOTE: appointments_registrar_update is replaced again in 170 (final version there).
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
 
 DROP POLICY IF EXISTS patient_appointments ON public.appointments;
 DROP POLICY IF EXISTS doctor_appointments ON public.appointments;
--- Patient change cutoff: clinic local time + deadline; no settings row -> fail closed.
 CREATE OR REPLACE FUNCTION public.patient_change_cutoff()
 RETURNS timestamp
 LANGUAGE sql
@@ -62,7 +56,6 @@ CREATE POLICY appointments_patient_update ON public.appointments
   USING (
     patient_user_id = current_setting('app.user_id', true)::int
     AND status = 'scheduled'
-    -- Patients cancel or move only before the deadline (this filters FOR UPDATE too).
     AND starts_at > public.patient_change_cutoff()
     AND public.current_patient_is_active()
   )

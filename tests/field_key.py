@@ -21,7 +21,6 @@ sys.path.insert(0, str(ROOT / "app"))
 
 import field_crypto  # noqa: E402
 
-# Valid-looking packet that decrypts under no key (for rejected or rolled-back probes).
 PROBE_PACKET = "fe2:probe:AAAAAAAAAAAAAAAA:AAAA:AAAAAAAAAAAAAAAAAAAAAA"
 
 _pending = {}
@@ -32,7 +31,6 @@ def _read(name: str) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except PermissionError:
-        # File handed to the api uid (no ACL support): read it from the api container.
         completed = subprocess.run(
             ["docker", "compose", "exec", "-T", "api", "cat", f"/run/secrets/{name}"],
             cwd=ROOT, capture_output=True, text=True,

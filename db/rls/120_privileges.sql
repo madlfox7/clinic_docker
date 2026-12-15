@@ -1,10 +1,3 @@
--- ==========================================================================
--- 120 - Privileges: functions, tables, columns, sequences
--- EXECUTE grants for 030-110; USAGE on schema; table/column grants per app_* role;
--- users/medical/audit revokes; clinic_auditor read-only journal. Order inside matters.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 REVOKE ALL ON FUNCTION public.request_password_reset(text, text, boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.password_reset_token_status(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.password_reset_account_email(text) FROM PUBLIC;
@@ -53,8 +46,6 @@ GRANT USAGE, SELECT ON SEQUENCE public.doctors_id_seq TO app_admin;
 GRANT SELECT ON public.clinic_settings
   TO app_guest, app_patient, app_doctor, app_registrar, app_admin;
 GRANT UPDATE (address, phone) ON public.clinic_settings TO app_admin;
--- Registration goes only through register_patient (SECURITY DEFINER); the
--- guest role has no INSERT on users and no use of its sequence.
 REVOKE INSERT ON public.users FROM app_guest;
 REVOKE USAGE, SELECT ON SEQUENCE public.users_id_seq FROM app_guest;
 GRANT SELECT ON public.slots, public.work_hours, public.time_off, public.holidays
@@ -106,15 +97,11 @@ REVOKE ALL ON SEQUENCE public.email_change_attempts_id_seq
   FROM PUBLIC, clinic_api, app_guest, app_patient, app_doctor, app_registrar, app_admin;
 GRANT USAGE, SELECT ON SEQUENCE public.users_id_seq TO app_admin;
 GRANT SELECT ON public.audit_events TO app_admin;
--- The journal and its chain head are written only by the DEFINER functions and
--- the chain trigger (owner clinic); nobody else may write or alter them.
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON public.audit_events
   FROM PUBLIC, clinic_api, app_guest, app_patient, app_doctor, app_registrar, app_admin;
 REVOKE ALL ON TABLE public.audit_chain_head
   FROM PUBLIC, clinic_api, app_guest, app_patient, app_doctor, app_registrar, app_admin;
 REVOKE ALL ON FUNCTION public.audit_chain_before_insert() FROM PUBLIC;
--- clinic_auditor (audit_anchor, verify_audit): SELECT on the journal and the
--- head only; roles.sql has already revoked every other table and sequence.
 GRANT SELECT ON public.audit_events, public.audit_chain_head TO clinic_auditor;
 GRANT SELECT ON public.time_off_requests TO app_admin;
 GRANT UPDATE (status, decided_by, decided_at)

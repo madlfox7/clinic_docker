@@ -1,9 +1,3 @@
--- ==========================================================================
--- 110 - Email change flow
--- request_email_change, confirm_email_change, revoke_email_change. Grants: 120.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
 CREATE OR REPLACE FUNCTION public.request_email_change(candidate_email text)
 RETURNS TABLE (
   status text,
@@ -21,7 +15,6 @@ DECLARE
   actor_email text;
   normalized_email text := lower(btrim(coalesce(candidate_email, '')));
   target_key bytea := public.digest(normalized_email, 'sha256');
-  -- a taken address gets the same answer; its new_token is never handed out
   taken_flag boolean := EXISTS (SELECT 1 FROM public.users WHERE lower(email) = normalized_email);
   old_raw text;
   new_raw text;
@@ -37,9 +30,7 @@ BEGIN
   END IF;
 
   SELECT email INTO actor_email FROM public.users WHERE id = actor_id;
-  -- 5 / 15 min and 20 / day per user, 3 / day per target address; every allowed call counts
   PERFORM pg_advisory_xact_lock(hashtextextended('email_change:' || actor_id::text, 0));
-  -- same order everywhere (user, then address), so no deadlock; counts per address stay exact
   PERFORM pg_advisory_xact_lock(hashtextextended('email_change_addr:' || encode(target_key,'hex'),0));
   DELETE FROM public.email_change_attempts WHERE requested_at < CURRENT_TIMESTAMP - INTERVAL '1 day';
   IF (SELECT count(*) FROM public.email_change_attempts
@@ -150,7 +141,6 @@ BEGIN
     actor_user_id, actor_role, action, target_type, target_id
   )
   VALUES (target_id, actor_role, 'user.email_change', 'user', target_id);
-  -- reset links mailed to the old address stop working
   UPDATE public.password_reset_tokens
   SET used_at = CURRENT_TIMESTAMP
   WHERE user_id = target_id AND used_at IS NULL;

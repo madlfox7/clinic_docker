@@ -48,19 +48,15 @@ import verify_audit
 ANCHOR_DIR = Path(os.environ.get("CLINIC_AUDIT_ANCHOR_PATH", "/anchors"))
 KEY_FILE = os.environ.get("CLINIC_AUDIT_ANCHOR_KEY_FILE", "/run/secrets/audit_anchor_key")
 STATUS_FILE = Path(os.environ.get("CLINIC_AUDIT_STATUS_FILE", "/tmp/audit_anchor_status.json"))
-# Public status for the api (read-only there).
 PUBLIC_STATUS_DIR = Path(os.environ.get("CLINIC_AUDIT_PUBLIC_STATUS_DIR", "/status"))
 PUBLIC_STATUS_NAME = "status.json"
-# Allowed problem types in the public status; anything else becomes "unknown" (red).
 PROBLEM_TYPES = (
     "gap", "hash_version", "prev_hash", "row_hash", "anchor_mismatch", "truncated", "head",
     "head_missing", "trigger_mode", "registry_missing", "registry_format", "registry_mac",
     "anchor_format", "anchor_mac", "anchor_file_missing", "anchor_copy_mismatch",
     "chain_replaced", "genesis_rows",
 )
-# Errors that mean "nothing was checked", not a broken chain.
 UNCHECKED_ERRORS = ("database", "anchor_dir")
-# problem.type of state "unchecked": why nothing was checked.
 UNCHECKED_REASONS = ("database", "anchor_dir", "retired")
 
 
@@ -86,9 +82,9 @@ class Result:
     def __init__(self, ok: bool, state: str, error: str | None = None, anchored=None, line: str = "",
                  seq=None, kind=None):
         self.ok, self.state, self.error, self.anchored, self.line = ok, state, error, anchored, line
-        self.seq, self.kind = seq, kind   # seq of the break, kind of a chain_replaced
-        self.full = None                  # FullCheck when the full check ran in this cycle
-        self.counts = None                # registry counts (switch, forced, offline) or None
+        self.seq, self.kind = seq, kind
+        self.full = None
+        self.counts = None
 
 
 class FullCheck:
@@ -255,7 +251,6 @@ def describe_error(exc: BaseException) -> str:
     if isinstance(exc, OSError):
         if exc.errno is not None:
             text += f" errno={errno.errorcode.get(exc.errno, '?')}({exc.errno})"
-        # the last frame in our own code, not pathlib/contextlib
         here = os.path.dirname(os.path.abspath(__file__))
         frames = [f for f in traceback.extract_tb(exc.__traceback__)
                   if os.path.dirname(os.path.abspath(f.filename)) == here and f.name != "_named"]
@@ -277,8 +272,8 @@ def run_cycle(key: bytes, conn_holder: dict, full: bool = False, every: int = 60
         try:
             return cycle(ANCHOR_DIR, key, cl.DbSource(conn), full, every)
         finally:
-            conn.rollback()  # a fresh snapshot for the next cycle
-    except Exception as exc:  # database down, permissions: no anchor, red health
+            conn.rollback()
+    except Exception as exc:
         if conn_holder.get("conn") is not None:
             try:
                 conn_holder["conn"].close()
@@ -399,7 +394,7 @@ def check_dir(directory: Path, uid: int | None = None) -> str | None:
     try:
         acl = [name for name in os.listxattr(directory, follow_symlinks=False) if name in ACL_XATTRS]
     except OSError:
-        acl = []     # no xattr support: no ACL either
+        acl = []
     if acl:
         return f"anchor directory {directory} has a POSIX ACL ({', '.join(acl)})"
     return None
@@ -488,7 +483,7 @@ def retire(key: bytes, force: bool, offline: bool, directory: Path | None = None
     with cl.locked(directory):
         registry = directory / cl.REGISTRY
         if not registry.exists():
-            if offline:     # no database volume either: nothing to protect (unchanged)
+            if offline:
                 say("retire: no chain registry, nothing to close")
                 return 0
             return _retire_without_registry(registry, key, force, open_source)
@@ -504,7 +499,6 @@ def retire(key: bytes, force: bool, offline: bool, directory: Path | None = None
             return 0
         switches = state.switched_to.get(current, [])
         if switches and not force and not offline:
-            # unacknowledged chain_replaced: a plain reset would wipe the evidence
             last = switches[-1]
             say(f"BROKEN type=chain_replaced kind={last.switch_kind} old={last.old or '-'} new={current}")
             say("retire refused: the chain was replaced (chain_replaced); "
@@ -521,7 +515,7 @@ def retire(key: bytes, force: bool, offline: bool, directory: Path | None = None
             return 3
         try:
             head = source.head()
-            if switches:   # only with --force here
+            if switches:
                 if head is not None and head["chain_id"] == current:
                     last_seq, last_hash = head["last_seq"], bytes(head["last_hash"]).hex()
                 else:
@@ -597,7 +591,7 @@ def main(argv=None) -> int:
         write_status(result, every)
         try:
             write_public_status(PUBLIC_STATUS_DIR, data)
-        except OSError as exc:   # the anchors matter more than the banner
+        except OSError as exc:
             say(f"WARN public status not written ({type(exc).__name__})")
         time.sleep(every)
 

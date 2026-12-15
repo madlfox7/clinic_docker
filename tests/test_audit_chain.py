@@ -104,7 +104,6 @@ def _insert_admin_event() -> None:
 
 
 def _ensure_rows() -> None:
-    # a fresh volume starts with an empty journal; these checks need one row
     if _one("SELECT count(*) FROM audit_events") == "0":
         _insert_admin_event()
 
@@ -138,7 +137,6 @@ def test_canon_covers_every_journal_column():
     """A6: a new journal column without a new canon version turns this red."""
     columns = set(_psql("SELECT column_name FROM information_schema.columns "
                         "WHERE table_schema = 'public' AND table_name = 'audit_events'"))
-    # seq is a chain column and also the first canon field.
     assert columns - set(canon.CHAIN_COLUMNS) | {"seq"} == set(canon.FIELDS)
     assert set(canon.CHAIN_COLUMNS) <= columns
 
@@ -166,15 +164,12 @@ def test_first_row_links_to_the_chain_id():
 
 def test_app_and_superuser_inserts_join_the_chain():
     mark = _mark()
-    # Through the api: a sign-in writes auth.login.success (record_auth_event).
     with CsrfClient(base_url=BASE, follow_redirects=True, timeout=10.0) as c:
         page = c.post("/login", data={"email": PAT, "password": PASSWORD})
         assert page.status_code == 200 and page.url.path == "/me"
-    # As the application role app_admin, through record_audit_event.
     admin = _user_id(ADMIN)
     _psql(f"BEGIN; SET LOCAL ROLE app_admin; SELECT set_config('app.user_id', '{admin}', true); "
           f"SELECT record_audit_event('service.create', 'service', 1); COMMIT;")
-    # As the superuser, straight through psql.
     _insert_admin_event()
     rows = _rows(f"seq >= {mark}")
     new = [r for r in rows if r["seq"] > mark]
@@ -296,8 +291,6 @@ def test_fresh_volume_has_an_empty_genesis_and_triggers_in_mode_a():
     assert modes and all(m.endswith(":A") for m in modes)
 
 
-# --- §7.2-7.3: no actor foreign key, discarded invites keep their history ---
-
 def _foreign_keys() -> str:
     return _one("SELECT count(*) FROM pg_constraint "
                 "WHERE conrelid = 'public.audit_events'::regclass AND contype = 'f'")
@@ -380,7 +373,6 @@ def test_discarded_doctor_invite_is_found_by_doctor_id_and_written_with_user_id(
     assert _events(f"seq > {mark} AND action = 'doctor.invite'") == [
         f"{admin}|admin|doctor.invite|doctor|{doctor_id}"
     ]
-    # P4: the invite names the doctors.id, the discard event the users.id.
     assert _events(f"seq > {mark} AND action = 'user.invite_discarded'") == [
         f"{admin}|admin|user.invite_discarded|user|{invited}"
     ]
@@ -425,8 +417,6 @@ def test_discard_without_an_invite_event_fails_closed_and_warns_without_data():
     assert email not in done.stderr and token not in done.stderr
 
 
-# --- §9.2: the tests themselves never edit the journal -----------------------
-
 def test_no_test_edits_the_audit_journal():
     """grep -niE '(DELETE FROM|UPDATE|TRUNCATE)[^;]*audit_events' tests/ is empty,
     except for statements that expect the refusal (marked on the same line)."""
@@ -450,8 +440,6 @@ def test_a_login_gets_the_next_seq_and_a_valid_row_hash():
     assert logins and logins[-1]["seq"] == _head()["last_seq"]
     _check_links(rows)
 
-
-# --- §7.1: append-only journal and head ---------------------------------------
 
 JOURNAL_TRIGGERS = {
     "audit_events": (
@@ -560,8 +548,6 @@ def test_migrate_block_puts_mode_a_back_after_disable_and_enable():
     assert _one(probe) == "mode=A"
 
 
-# --- §8: audit_anchor, unit tests on a temporary directory and a fake journal ---
-
 import multiprocessing  # noqa: E402
 
 from tests.audit_fake import KEY, FakeSource  # noqa: E402
@@ -597,7 +583,7 @@ def test_unit_first_start_opens_and_anchors(tmp_path):
     src.add(2)
     assert anchor.cycle(d, KEY, src).ok
     assert [a.seq for a in _anchors(d, src.chain_id)] == [3, 5]
-    assert anchor.cycle(d, KEY, src).ok   # no new rows: still a line, same seq
+    assert anchor.cycle(d, KEY, src).ok
     assert [a.seq for a in _anchors(d, src.chain_id)] == [3, 5, 5]
 
 
@@ -618,9 +604,9 @@ def test_unit_new_chain_without_retire_is_a_switch_and_stays_red(tmp_path):
     result = anchor.cycle(d, KEY, new)
     assert not result.ok and result.error == "chain_replaced"
     assert _registry(d) == ["open:", "switch:new"]
-    again = anchor.cycle(d, KEY, new)        # a restart does not heal a switch
+    again = anchor.cycle(d, KEY, new)
     assert not again.ok and _registry(d) == ["open:", "switch:new"]
-    assert [a.seq for a in _anchors(d, new.chain_id)] == [1, 1]   # anchors continue
+    assert [a.seq for a in _anchors(d, new.chain_id)] == [1, 1]
 
 
 def test_unit_after_retire_a_new_chain_is_opened(tmp_path):
@@ -638,7 +624,7 @@ def test_unit_known_chain_id_is_reused_never_opened_again(tmp_path):
     anchor.retire(KEY, False, False, d, lambda: (first, lambda: None))
     second = FakeSource(rows=0)
     assert anchor.cycle(d, KEY, second).ok
-    result = anchor.cycle(d, KEY, first)    # the old chain comes back (old dump)
+    result = anchor.cycle(d, KEY, first)
     assert not result.ok and _registry(d) == ["open:", "retire:normal", "open:", "switch:reused"]
     assert [e.kind for e in cl.parse_registry(d / cl.REGISTRY, KEY)[0]].count("open") == 2
 
@@ -668,7 +654,6 @@ def test_unit_retired_chain_that_changed_is_retired_reused(tmp_path, change):
     elif change == "less":
         src.rows.pop()
     else:
-        # same last_seq and hash, but a row below no longer matches its anchor
         anchors_file = d / f"{src.chain_id}.log"
         text = anchors_file.read_text().splitlines()
         assert text
@@ -742,9 +727,8 @@ def test_unit_retire_of_a_broken_chain_refuses_unless_forced(tmp_path, capsys):
     assert out.index("BROKEN seq=2") < out.index("forced row_hash@2")
     last = cl.parse_registry(d / cl.REGISTRY, KEY)[0][-1]
     assert (last.kind, last.mode, last.brk) == ("retire", "forced", "row_hash@2")
-    assert anchor.retire(KEY, True, False, d, lambda: (src, lambda: None)) == 0   # no-op
+    assert anchor.retire(KEY, True, False, d, lambda: (src, lambda: None)) == 0
     assert _registry(d) == ["open:", "retire:forced"]
-    # a forced retire does not turn the next chain red
     assert anchor.cycle(d, KEY, FakeSource(rows=0)).ok
 
 
@@ -767,26 +751,22 @@ def test_unit_retire_after_chain_replaced_needs_force(tmp_path, capsys):
     assert _registry(d) == ["open:", "switch:new", "retire:forced"]
     last = cl.parse_registry(d / cl.REGISTRY, KEY)[0][-1]
     assert (last.chain_id, last.brk, last.last_seq) == (new.chain_id, "chain_replaced@-", new.head()["last_seq"])
-    # verify: the forced retire is a WARN, the switch stays BROKEN (1, also with --strict)
     for strict in (False, True):
         lines = []
         assert verify_audit.verify(new, d, KEY, strict, None, 60, lines.append) == 1
         assert lines[0] == f"WARN retire forced chain={new.chain_id} break=chain_replaced@-"
         assert lines[-1].startswith("BROKEN type=chain_replaced kind=new")
-    # the next chain opens normally; verify stays red because of the switch
     nxt = FakeSource(rows=0)
     assert anchor.cycle(d, KEY, nxt).ok
     assert verify_audit.verify(nxt, d, KEY, False, None, 60, [].append) == 1
 
 
 def test_unit_retire_after_chain_replaced_offline_and_retired_reused(tmp_path):
-    # --offline (no database volume left) is not blocked: nothing left to protect, logged as offline
     d, old = _dir(tmp_path), FakeSource(rows=2)
     assert anchor.cycle(d, KEY, old).ok
     assert not anchor.cycle(d, KEY, FakeSource(rows=1)).ok
     assert anchor.retire(KEY, False, True, d) == 0
     assert _registry(d)[-1] == "retire:offline"
-    # retired_reused is a switch as well
     d2, src = tmp_path / "b", FakeSource(rows=2)
     d2.mkdir()
     d2.chmod(0o700)
@@ -815,10 +795,10 @@ def test_unit_journal_holds_chain_is_one_rule():
     empty, genesis, more = FakeSource(rows=0), FakeSource(rows=3), FakeSource(rows=3, genesis_rows=0)
     assert not cl.journal_holds_chain(empty, empty.head())
     assert not cl.journal_holds_chain(empty, empty.head(), beyond_genesis=True)
-    assert cl.journal_holds_chain(genesis, genesis.head())                    # retire: rows are rows
+    assert cl.journal_holds_chain(genesis, genesis.head())
     assert not cl.journal_holds_chain(genesis, genesis.head(), beyond_genesis=True)
     assert cl.journal_holds_chain(more, more.head(), beyond_genesis=True)
-    assert cl.journal_holds_chain(more, None) and not cl.journal_holds_chain(empty, None)   # rows, no head
+    assert cl.journal_holds_chain(more, None) and not cl.journal_holds_chain(empty, None)
 
 
 def test_unit_lost_registry_is_registry_missing_until_the_directory_is_back(tmp_path, capsys):
@@ -830,13 +810,13 @@ def test_unit_lost_registry_is_registry_missing_until_the_directory_is_back(tmp_
     src.add(3)
     archive = tmp_path / "archived"
     d.rename(archive)
-    d.mkdir(mode=0o700)                        # make start creates a new empty volume
+    d.mkdir(mode=0o700)
     for _ in range(2):
         result = anchor.cycle(d, KEY, src)
         assert not result.ok and result.error == "registry_missing"
         assert result.line.startswith("ERROR audit chain registry missing")
         assert f"chain={src.chain_id} has last_seq=5" in result.line and "RETIRE_FORCE=yes" in result.line
-        assert _only_lock(d)                   # no chains.log, no anchor file
+        assert _only_lock(d)
     out = []
     assert verify_audit.verify(src, d, KEY, False, None, 60, out.append) == 1
     assert out[-1] == (f"BROKEN type=registry_missing no registry and no anchors, but the database holds "
@@ -864,24 +844,24 @@ def test_unit_lost_registry_then_forced_retire_and_a_new_volume(tmp_path):
 def test_unit_prepare_opens_a_fresh_stand_and_leaves_alarms_to_the_loop(tmp_path, monkeypatch):
     d = _dir(tmp_path)
     d.chmod(0o700)
-    monkeypatch.setattr(anchor, "AUDIT_UID", os.getuid())     # check_dir: our tmp dirs stand for uid 10002
+    monkeypatch.setattr(anchor, "AUDIT_UID", os.getuid())
     monkeypatch.setattr(anchor, "ANCHOR_DIR", d)
     src = FakeSource(rows=0)
     monkeypatch.setattr(anchor, "run_cycle", lambda key, holder: anchor.cycle(d, KEY, src))
-    assert anchor.prepare(KEY) == 0 and _registry(d) == ["open:"]     # before seed/api: open first
-    src.add(2)                                  # events after the open: a normal anchor later
+    assert anchor.prepare(KEY) == 0 and _registry(d) == ["open:"]
+    src.add(2)
     calls = []
     monkeypatch.setattr(anchor, "run_cycle", lambda key, holder: calls.append(1))
-    assert anchor.prepare(KEY) == 0 and calls == []                   # registry present: nothing to do
+    assert anchor.prepare(KEY) == 0 and calls == []
     lost = tmp_path / "lost"
     lost.mkdir(mode=0o700)
     monkeypatch.setattr(anchor, "ANCHOR_DIR", lost)
     held = FakeSource(rows=3, genesis_rows=0)
     monkeypatch.setattr(anchor, "run_cycle", lambda key, holder: anchor.cycle(lost, KEY, held))
-    assert anchor.prepare(KEY) == 0 and _only_lock(lost)               # registry_missing: the loop's job
+    assert anchor.prepare(KEY) == 0 and _only_lock(lost)
     monkeypatch.setattr(anchor, "run_cycle",
                         lambda key, holder: anchor.Result(False, "error", "database", line="ERROR db"))
-    assert anchor.prepare(KEY) == 1                                    # cannot open a fresh stand: stop
+    assert anchor.prepare(KEY) == 1
     locked = tmp_path / "ro"
     locked.mkdir(mode=0o500)
     monkeypatch.setattr(anchor, "ANCHOR_DIR", locked)
@@ -898,7 +878,7 @@ def test_unit_prepare_stops_on_a_wrong_anchor_directory(tmp_path, monkeypatch, c
     monkeypatch.setattr(anchor, "ANCHOR_DIR", d)
     calls = []
     monkeypatch.setattr(anchor, "run_cycle", lambda key, holder: calls.append(1))
-    assert anchor.prepare(KEY) == 1 and calls == []                    # checked before anything else
+    assert anchor.prepare(KEY) == 1 and calls == []
     assert f"audit_prepare: ERROR anchor directory {d} is owner uid {os.getuid()} mode 755" in capsys.readouterr().out
     assert list(d.iterdir()) == []
 
@@ -959,7 +939,7 @@ def test_unit_retire_without_registry_but_a_chain_in_the_database_needs_force(tm
     entries, _ = cl.parse_registry(d / cl.REGISTRY, KEY)
     assert [(e.kind, e.chain_id, e.mode, e.brk, e.last_seq) for e in entries] == [
         ("retire", src.chain_id, "forced", "no_registry@-", 3)]
-    assert anchor.retire(KEY, True, False, d, lambda: (src, lambda: None)) == 0   # no-op now
+    assert anchor.retire(KEY, True, False, d, lambda: (src, lambda: None)) == 0
     assert len(cl.parse_registry(d / cl.REGISTRY, KEY)[0]) == 1
     nxt = FakeSource(rows=0)
     assert anchor.cycle(d, KEY, nxt).ok
@@ -971,11 +951,10 @@ def test_unit_retire_without_registry_but_a_chain_in_the_database_needs_force(tm
 
 
 def test_unit_retire_without_registry_and_an_empty_chain_is_a_no_op(tmp_path, capsys):
-    d, src = _dir(tmp_path), FakeSource(rows=0)          # fresh volume: genesis only
+    d, src = _dir(tmp_path), FakeSource(rows=0)
     assert anchor.retire(KEY, False, False, d, lambda: (src, lambda: None)) == 0
     assert "empty journal, nothing to close" in capsys.readouterr().out
     assert [x.name for x in d.iterdir()] in ([], [".lock"])
-    # offline (no database volume) is unchanged: nothing to close, no question
     assert anchor.retire(KEY, False, True, d) == 0
     assert [x.name for x in d.iterdir()] in ([], [".lock"])
 
@@ -1093,7 +1072,7 @@ def test_unit_verify_audit_warns_on_forced_and_offline_retires(tmp_path):
     second = FakeSource(rows=0)
     assert anchor.cycle(d, KEY, second).ok
     assert anchor.retire(KEY, False, True, d) == 0
-    third = FakeSource(rows=1, genesis_rows=0)   # fresh volume, one event after genesis
+    third = FakeSource(rows=1, genesis_rows=0)
     assert anchor.cycle(d, KEY, third).ok
     out = []
     assert verify_audit.verify(third, d, KEY, False, None, 60, out.append) == 0
@@ -1112,15 +1091,13 @@ def test_unit_verify_audit_compares_an_outside_copy(tmp_path):
     for p in d.iterdir():
         if p.name != cl.LOCK:
             (copy / p.name).write_bytes(p.read_bytes())
-    assert anchor.cycle(d, KEY, src.add(1)).ok      # the copy lags: still a prefix
+    assert anchor.cycle(d, KEY, src.add(1)).ok
     assert verify_audit.verify(src, d, KEY, False, copy, 60, [].append) == 0
     (copy / f"{src.chain_id}.log").write_text("v1 tampered\n")
     out = []
     assert verify_audit.verify(src, d, KEY, False, copy, 60, out.append) == 1
     assert "type=anchor_copy_mismatch" in out[-1]
 
-
-# --- §8: the audit_anchor service on the stand -----------------------------------
 
 import shutil  # noqa: E402
 import stat  # noqa: E402
@@ -1129,8 +1106,6 @@ sys.path.insert(0, str(ROOT / "tests"))
 import anchor_volume as av  # noqa: E402  (the anchors live in a Docker volume, read through audit_anchor)
 SERVICES_WITHOUT_KEY = ("db", "migrate", "api", "seed", "proxy", "mailpit")
 
-
-# --- plan 18.1: full check every N seconds and the public status file ---------
 
 PUBLIC_KEYS = {"v", "state", "checked_at", "full_checked_at", "full_ok", "anchored_at", "last_anchor_seq",
                "problem", "retired_forced", "retired_offline", "replaced_history"}
@@ -1172,16 +1147,16 @@ def test_full_check_failure_is_retried_on_the_next_cycle(tmp_path):
 def test_full_check_catches_tampered_row_before_last_anchor(tmp_path):
     d, src = _dir(tmp_path), FakeSource(rows=5)
     public, step, _ = _service(d, src)
-    assert step(1000)["state"] == "ok"          # full check on start, anchor at seq 5
+    assert step(1000)["state"] == "ok"
     src.add(2)
-    src.rows[1]["target_id"] = 99               # seq 2, before the last anchor
-    data = step(1060)                           # incremental step only
+    src.rows[1]["target_id"] = 99
+    data = step(1060)
     assert data["state"] == "ok" and data["full_ok"] is True
-    assert anchor.cycle(d, KEY, src).ok         # the incremental check alone does not see it
-    data = step(1600)                           # full check
+    assert anchor.cycle(d, KEY, src).ok
+    data = step(1600)
     assert data["state"] == "broken" and data["full_ok"] is False
     assert data["problem"] == {"type": "row_hash", "seq": 2, "kind": None}
-    data = step(1660)                           # stays broken until a full check is ok again
+    data = step(1660)
     assert data["state"] == "broken" and data["problem"]["type"] == "row_hash"
 
 
@@ -1190,7 +1165,6 @@ def _assert_public_schema(data):
     text = json.dumps(data)
     assert not _UUID_TEXT.search(text), text
     assert not re.search(r"[0-9a-f]{64}", text), text
-    # no key or value names a detail, MAC, hash, chain or path
     bare = json.dumps({**data, "problem": None})
     for word in ("detail", "mac", "hash", "chain", "path", "anchors", "/"):
         assert word not in bare, (word, bare)
@@ -1205,11 +1179,11 @@ def test_public_status_schema_whitelist(tmp_path):
     public, step, _ = _service(d, src)
     _assert_public_schema(step(1000))
     src.add(1)
-    src.rows[-1]["action"] = "test.changed"          # a break after the last anchor
+    src.rows[-1]["action"] = "test.changed"
     data = step(1060)
     _assert_public_schema(data)
     assert data["state"] == "broken" and data["problem"] == {"type": "row_hash", "seq": 4, "kind": None}
-    other = FakeSource(rows=1)                        # a new chain without retire
+    other = FakeSource(rows=1)
     _, step2, _ = _service(d, other)
     data = step2(1000)
     _assert_public_schema(data)
@@ -1231,8 +1205,8 @@ def test_replaced_history_survives_retire_and_new_open(tmp_path):
     _, step, _ = _service(d, new)
     data = step(1000)
     assert data["state"] == "broken" and data["replaced_history"] == 1
-    assert anchor.retire(KEY, True, False, d, lambda: (new, lambda: None)) == 0   # RETIRE_FORCE
-    fresh = FakeSource(rows=0)                      # make reset: a new volume, a new chain
+    assert anchor.retire(KEY, True, False, d, lambda: (new, lambda: None)) == 0
+    fresh = FakeSource(rows=0)
     _, step, _ = _service(d, fresh)
     for now in (5000, 5060, 5600):
         data = step(now)
@@ -1334,7 +1308,6 @@ def _compose_config() -> dict:
 
 
 def _host_key() -> bytes:
-    # read only here, never printed
     return cl.load_key(ROOT / "secrets" / "audit_anchor_key")
 
 
@@ -1342,7 +1315,7 @@ def _head_chain() -> str:
     return _head()["chain_id"]
 
 
-AUDIT_SERVICES = ("audit_anchor", "audit_prepare")   # the loop and its one-shot first open (З-11)
+AUDIT_SERVICES = ("audit_anchor", "audit_prepare")
 
 
 def test_compose_mounts_the_key_only_on_audit_anchor_and_hardens_it():
@@ -1361,9 +1334,7 @@ def test_compose_mounts_the_key_only_on_audit_anchor_and_hardens_it():
         assert anchor_service.get("cap_drop") == ["ALL"], name
         assert "no-new-privileges:true" in anchor_service.get("security_opt", []), name
         assert not anchor_service.get("ports"), name
-    # the loop: the image user 10002, no capability at all
     assert "user" not in services["audit_anchor"] and not services["audit_anchor"].get("cap_add")
-    # the one-shot: root with four caps to chown/chmod, then setpriv to 10002
     prepare = services["audit_prepare"]
     assert prepare["user"] == "0"
     assert sorted(prepare["cap_add"]) == ["CHOWN", "FOWNER", "SETGID", "SETUID"]
@@ -1371,7 +1342,6 @@ def test_compose_mounts_the_key_only_on_audit_anchor_and_hardens_it():
     script = " ".join(prepare["command"][2].split())
     assert script == ("chown 10002:10002 /anchors && chmod 700 /anchors && "
                       "exec setpriv --reuid=10002 --regid=10002 --clear-groups python anchor.py --prepare")
-    # the same anchor volume; /status (plan 18.1) only on the loop
     anchors = [v for v in services["audit_anchor"]["volumes"] if v["target"] == "/anchors"]
     assert services["audit_prepare"]["volumes"] == anchors
     assert {v["target"] for v in services["audit_anchor"]["volumes"]} == {"/anchors", "/status"}
@@ -1416,7 +1386,6 @@ def test_no_other_container_gets_the_anchor_key():
                                 cwd=ROOT, capture_output=True, text=True, timeout=60)
         assert listed.returncode == 0, (service, listed.stderr)
         assert "audit_anchor_key" not in listed.stdout, service
-    # migrate's entrypoint is "sh -ec", so ls goes in as the entrypoint
     migrate = subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T", "--entrypoint", "ls",
                               "migrate", "/run/secrets"], cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert migrate.returncode == 0, migrate.stderr
@@ -1446,7 +1415,7 @@ def test_key_file_is_never_world_readable():
     named = sorted(e for e in acl if e.startswith(("user:", "group:")) and e.split(":")[1])
     assert named == ["user:10002:r--"], acl
     assert "group::---" in acl and "other::---" in acl, acl
-    assert stat.S_IMODE(mode) in (0o600, 0o640), oct(mode)   # 640 = owner rw + mask r
+    assert stat.S_IMODE(mode) in (0o600, 0o640), oct(mode)
 
 
 @pytest.mark.skipif(PROJECT != "e6", reason="only on a disposable stand -p e6 (make reset wipes its database)")
@@ -1454,7 +1423,7 @@ def test_live_reset_after_stop_closes_the_chain_with_run():
     """Н-1: after make stop audit_anchor is not running, the volume exists, so
     make reset goes through "compose run" (no --no-build) and passes."""
     env = dict(os.environ)
-    compose = "docker compose"   # -p, files and env file come from COMPOSE_* of the caller
+    compose = "docker compose"
     stopped = subprocess.run(["make", "-s", "stop", f"COMPOSE={compose}"], cwd=ROOT, env=env,
                              capture_output=True, text=True, timeout=300)
     assert stopped.returncode == 0, stopped.stderr[-2000:]
@@ -1510,7 +1479,7 @@ def test_audit_anchor_healthcheck_still_turns_red_in_time():
 
     def seconds(value):
         value = str(value)
-        return int(value[:-1]) if value.endswith("s") else int(value) / 1e9   # config gives "15s" or ns
+        return int(value[:-1]) if value.endswith("s") else int(value) / 1e9
 
     interval, timeout, retries = seconds(check["interval"]), seconds(check["timeout"]), int(check["retries"])
     assert timeout >= 20 and retries >= 4
@@ -1518,11 +1487,9 @@ def test_audit_anchor_healthcheck_still_turns_red_in_time():
 
 
 def test_audit_anchor_is_healthy():
-    # the status file itself must be green now ...
     own = subprocess.run(["docker", "compose", "exec", "-T", "audit_anchor", "python", "anchor.py", "--health"],
                          cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert own.returncode == 0, own.stdout + own.stderr
-    # ... and Docker's health follows within two intervals
     deadline, state = time.time() + 30, ""
     while True:
         state = subprocess.run(["docker", "compose", "ps", "--format", "{{.Health}}", "audit_anchor"],
@@ -1569,7 +1536,6 @@ def test_make_audit_verify_is_ok_on_an_intact_journal():
 
 def test_registry_starts_with_an_open_line_and_anchors_are_git_ignored():
     entries, _ = cl.parse_registry(av.snapshot() / cl.REGISTRY, _host_key())
-    # a registry starts with open, or with retire ... forced no_registry@- after a forced reset
     assert entries and (entries[0].kind == "open"
                         or (entries[0].kind, entries[0].mode, entries[0].brk) == ("retire", "forced", "no_registry@-"))
     assert any(e.kind == "open" and e.chain_id == _head_chain() for e in entries)
@@ -1599,7 +1565,6 @@ def test_live_reset_after_chain_replaced_needs_retire_force():
     RETIRE_FORCE=yes it passes and the registry says forced chain_replaced@-."""
     compose = "docker compose"
     old = _head_chain()
-    # no --wait: audit_anchor turns red on purpose
     for args in (["down", "-v"], ["up", "-d"]):
         done = subprocess.run(["docker", "compose", *args], cwd=ROOT, capture_output=True, text=True, timeout=1200)
         assert done.returncode == 0, done.stderr[-2000:]
@@ -1627,7 +1592,7 @@ def test_live_reset_after_chain_replaced_needs_retire_force():
     assert "down -v" not in refused.stdout
     assert subprocess.run(["docker", "volume", "inspect", volume], capture_output=True).returncode == 0
     assert (av.snapshot() / cl.REGISTRY).read_bytes() == before
-    assert _head_chain() == replaced            # the evidence is still in the database
+    assert _head_chain() == replaced
 
     forced = subprocess.run(["make", "reset", "CONFIRM=yes", "RETIRE_FORCE=yes", f"COMPOSE={compose}"], cwd=ROOT,
                             capture_output=True, text=True, timeout=1800)
@@ -1698,18 +1663,17 @@ def test_live_start_without_anchor_volume_is_registry_missing_until_it_is_back()
     started = subprocess.run(["make", "start", f"COMPOSE={compose}"], cwd=ROOT,
                              capture_output=True, text=True, timeout=1800)
     assert started.returncode == 0, started.stdout[-3000:] + started.stderr[-3000:]
-    assert "volume create --label clinic.audit=keep" in started.stdout      # make start made a new one
-    assert av.check_dir().returncode == 0                                    # 700, uid 10002, no ACL
+    assert "volume create --label clinic.audit=keep" in started.stdout
+    assert av.check_dir().returncode == 0
     took = _wait_health("unhealthy", 200)
     for target in ("start", "restart"):
         if target == "restart":
-            # make restart waits for healthy services: with the alarm it fails, loudly
             again = subprocess.run(["make", "restart", f"COMPOSE={compose}"], cwd=ROOT,
                                    capture_output=True, text=True, timeout=900)
             assert again.returncode != 0, again.stdout[-2000:]
             assert "restart: a service did not come up running/healthy" in again.stderr
-            _wait_health("unhealthy", 200)     # red again after the restart, not a first open
-            _wait_login(120)                   # the rest of the stand is up
+            _wait_health("unhealthy", 200)
+            _wait_login(120)
         assert av.listing() in ([], [".lock"])
         logs = subprocess.run(["docker", "compose", "logs", "--since", since, "audit_anchor", "audit_prepare"],
                               cwd=ROOT, capture_output=True, text=True, timeout=60).stdout
@@ -1722,7 +1686,6 @@ def test_live_start_without_anchor_volume_is_registry_missing_until_it_is_back()
             f"BROKEN type=registry_missing no registry and no anchors, but the database holds chain={chain}")
     assert _anchor_health() == "unhealthy"
 
-    # way out 1: put the anchors back (the reset way is tested below)
     stopped = subprocess.run(["docker", "compose", "stop", "audit_anchor"], cwd=ROOT,
                              capture_output=True, text=True, timeout=300)
     assert stopped.returncode == 0, stopped.stderr
@@ -1732,12 +1695,12 @@ def test_live_start_without_anchor_volume_is_registry_missing_until_it_is_back()
                         capture_output=True, text=True, timeout=300)
     assert up.returncode == 0, up.stderr
     _wait_health("healthy", 200)
-    assert (av.snapshot() / cl.REGISTRY).read_bytes() == registry_before    # no switch, no new open
+    assert (av.snapshot() / cl.REGISTRY).read_bytes() == registry_before
     assert any(a.seq == _head()["last_seq"] for a in _anchors_live(chain))
     verify = subprocess.run(["make", "-s", "audit-verify", f"COMPOSE={compose}"], cwd=ROOT,
                             capture_output=True, text=True, timeout=300)
     assert "registry_missing" not in verify.stdout, verify.stdout
-    if b" switch " not in registry_before:  # an earlier chain_replaced test keeps verify red for good
+    if b" switch " not in registry_before:
         assert verify.returncode == 0, verify.stdout + verify.stderr
     print(f"unhealthy after {took:.0f} s")
 
@@ -1767,15 +1730,15 @@ def test_live_reset_without_anchor_volume_needs_force_and_leaves_a_record():
     assert "nothing was deleted" in refused.stderr and "brings the stand back" in refused.stderr
     assert "down -v" not in refused.stdout
     assert subprocess.run(["docker", "volume", "inspect", volume], capture_output=True).returncode == 0
-    assert "volume create --label clinic.audit=keep" in refused.stdout  # a new empty volume ...
-    assert av.check_dir().returncode == 0                              # ... 700, uid 10002, no ACL
+    assert "volume create --label clinic.audit=keep" in refused.stdout
+    assert av.check_dir().returncode == 0
     assert not (av.snapshot() / cl.REGISTRY).exists()
 
     forced = subprocess.run(["make", "reset", "CONFIRM=yes", "RETIRE_FORCE=yes", f"COMPOSE={compose}"], cwd=ROOT,
                             capture_output=True, text=True, timeout=1800)
     assert forced.returncode == 0, forced.stdout[-3000:] + forced.stderr[-3000:]
     assert f"retired chain={old_chain} forced no_registry@-" in forced.stdout
-    assert (archive / cl.REGISTRY).exists()          # the old registry is kept, untouched
+    assert (archive / cl.REGISTRY).exists()
     deadline = time.time() + 180
     while time.time() < deadline:
         kinds = [e.kind for e in cl.parse_registry(av.snapshot() / cl.REGISTRY, _host_key())[0]]
@@ -1785,15 +1748,13 @@ def test_live_reset_without_anchor_volume_needs_force_and_leaves_a_record():
     entries, _ = cl.parse_registry(av.snapshot() / cl.REGISTRY, _host_key())
     assert [(e.kind, e.mode, e.brk) for e in entries] == [("retire", "forced", "no_registry@-"), ("open", None, None)]
     assert entries[0].chain_id == old_chain and entries[1].chain_id == _head_chain()
-    time.sleep(15)                                   # one anchor on the new chain
+    time.sleep(15)
     verify = subprocess.run(["make", "-s", "audit-verify", f"COMPOSE={compose}"], cwd=ROOT,
                             capture_output=True, text=True, timeout=300)
     assert verify.returncode == 0, verify.stdout + verify.stderr
     assert f"WARN retire forced chain={old_chain} break=no_registry@-" in verify.stdout
     assert verify.stdout.strip().splitlines()[-1].startswith(f"OK chain={_head_chain()} ")
 
-
-# --- init_secrets.sh for the audit secrets, on a copy ----------------------------
 
 def _copy_scripts(tmp_path) -> Path:
     work = tmp_path / "repo"
@@ -1826,7 +1787,7 @@ def test_init_secrets_without_setfacl_keeps_the_key_600_and_warns(tmp_path):
     key = work / "secrets" / "audit_anchor_key"
     assert stat.S_IMODE(key.stat().st_mode) == 0o600
     assert "audit_anchor_key stays 600" in first.stderr
-    assert not (work / "audit_anchors").exists()      # the anchors live in a Docker volume now
+    assert not (work / "audit_anchors").exists()
     sums = {n: hashlib.sha256((work / "secrets" / n).read_bytes()).hexdigest()
             for n in ("audit_anchor_key", "audit_db_password")}
     second = subprocess.run(["sh", "scripts/init_secrets.sh"], cwd=work, env=env, capture_output=True, text=True)
@@ -1840,8 +1801,6 @@ def test_no_world_writable_anchor_directory_anywhere():
         if path.is_file():
             assert not re.search(r"chmod.*777", path.read_text(errors="ignore")), path
 
-
-# --- Makefile wipe_stack with a stub COMPOSE (7a) ------------------------------------
 
 STUB = r"""#!/bin/sh
 echo "$*" >> "$STUB_LOG"
@@ -1858,7 +1817,6 @@ esac
 exit 0
 """
 
-# Fake docker for "volume inspect"; STUB_INSPECT: ok, missing, denied, nodaemon, password.
 DOCKER_STUB = r"""#!/bin/sh
 echo "docker $*" >> "$STUB_LOG"
 [ "$1 $2" = "volume create" ] && exit 0
@@ -1876,14 +1834,12 @@ fi
 exit 1
 """
 
-# "docker" in PATH: a user without the docker group.
 BARE_DOCKER = r"""#!/bin/sh
 echo "BARE docker $*" >> "$STUB_LOG"
 echo "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" >&2
 exit 1
 """
 
-# Fake "sudo -n": routes to the compose or the docker stub, logged with the sudo prefix.
 SUDO_STUB = r"""#!/bin/sh
 [ "$1" = -n ] || { echo "stub sudo wants -n" >&2; exit 1; }
 shift
@@ -1922,14 +1878,14 @@ def _make_with_stub(tmp_path, mode: str, *args, rc: int = 0, inspect: str | None
                PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     env.pop("DOCKER", None)
     if sudo:
-        compose = ["COMPOSE=sudo -n docker compose"]           # DOCKER derived: "sudo -n docker"
+        compose = ["COMPOSE=sudo -n docker compose"]
     else:
         compose = [f"COMPOSE={stub}", f"DOCKER={fake_docker}"]
     done = subprocess.run(["make", *args, *compose], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=60)
     calls = log.read_text().splitlines()
     assert not any(c.startswith("BARE docker") for c in calls), calls
-    return done, [c for c in calls if not c.startswith("sudo -n ")]   # the sudo log lines doubled
+    return done, [c for c in calls if not c.startswith("sudo -n ")]
 
 
 def test_makefile_wipe_stack_order_and_retire_force_text():
@@ -2001,7 +1957,6 @@ def test_volume_lookup_uses_the_compose_prefix(tmp_path):
         assert "sudo -n docker volume inspect stubproj_db_data" in lines, lines
         assert "sudo -n docker compose stop proxy api" in lines
         assert [c.strip() for c in calls if "--retire" in c] == [expected]
-    # denied through sudo too: fail closed
     done, calls = _make_with_stub(tmp_path, "volume", "fclean", "CONFIRM=yes", inspect="denied", sudo=True)
     assert done.returncode != 0 and not any(c.startswith("down") for c in calls)
 
@@ -2016,11 +1971,9 @@ def test_docker_prefix_is_derived_from_compose():
         done = subprocess.run(["make", "-s", "help", f"COMPOSE={compose}"], cwd=ROOT, env=env,
                               capture_output=True, text=True, timeout=60)
         assert done.stdout.rstrip().endswith(f"now: {docker})"), (compose, done.stdout)
-        # an exported DOCKER is ignored ...
         env_docker = subprocess.run(["make", "-s", "help", f"COMPOSE={compose}"], cwd=ROOT,
                                     env=dict(env, DOCKER="/other/docker"), capture_output=True, text=True, timeout=60)
         assert env_docker.stdout.rstrip().endswith(f"now: {docker})"), (compose, env_docker.stdout)
-        # ... the command line wins
         line = subprocess.run(["make", "-s", "help", f"COMPOSE={compose}", "DOCKER=/cli/docker"], cwd=ROOT,
                               env=env, capture_output=True, text=True, timeout=60)
         assert line.stdout.rstrip().endswith("now: /cli/docker)"), (compose, line.stdout)
@@ -2035,7 +1988,6 @@ def test_compose_without_a_compose_word_needs_docker(tmp_path):
                           capture_output=True, text=True, timeout=60)
     assert done.returncode != 0 and "set DOCKER=" in done.stderr
     assert not log.exists() or log.read_text() == ""
-    # DOCKER from the environment does not count either
     done = subprocess.run(["make", "fclean", "CONFIRM=yes", f"COMPOSE={stub}"], cwd=ROOT,
                           env=dict(env, DOCKER=str(_exe(tmp_path / "fake-docker", DOCKER_STUB))),
                           capture_output=True, text=True, timeout=60)
@@ -2152,7 +2104,6 @@ def test_reset_without_registry_and_an_empty_chain_passes(tmp_path, monkeypatch)
 
 
 def test_makefile_run_has_no_no_build_flag():
-    # "docker compose run" has no --no-build
     text = (ROOT / "Makefile").read_text()
     for line in text.splitlines():
         if " run " in line:
@@ -2164,7 +2115,6 @@ def test_failed_retire_stops_before_down(tmp_path):
         done, calls = _make_with_stub(tmp_path, mode, "fclean", "CONFIRM=yes", rc=2)
         assert done.returncode != 0, mode
         assert not any(c.startswith("down") for c in calls), (mode, calls)
-        # proxy and api stay stopped; the message says how to get them back
         assert "nothing was deleted" in done.stderr, (mode, done.stderr)
         assert "proxy and api are stopped" in done.stderr and "start COMPOSE=" in done.stderr, mode
 
@@ -2174,15 +2124,13 @@ def test_forced_retire_passes_force_and_falls_back_offline(tmp_path):
     assert done.returncode == 0
     assert [c.strip() for c in calls if "--retire" in c] == ["exec -T audit_anchor python anchor.py --retire --force"]
     done, calls = _make_with_stub(tmp_path, "volume", "fclean", "CONFIRM=yes", "RETIRE_FORCE=yes", rc=3)
-    assert done.returncode != 0      # the stub also fails the offline retire
+    assert done.returncode != 0
     assert "RETIRE_FORCE=yes -> offline forced" in done.stdout
     assert [c.strip() for c in calls if "--retire" in c] == [
         "run --rm audit_anchor python anchor.py --retire --force",
         "run --rm --no-deps audit_anchor python anchor.py --retire --offline"]
     assert not any(c.startswith("down") for c in calls)
 
-
-# --- E6 guard: never the anchor volume or ports of another stand ------------------
 
 def _e6_module():
     sys.path.insert(0, str(ROOT / "experiments"))

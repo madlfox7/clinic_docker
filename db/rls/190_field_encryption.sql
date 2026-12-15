@@ -1,11 +1,3 @@
--- ==========================================================================
--- 190 - Medical field encryption helpers
--- medical_bodies_to_encrypt, medical_body_replace: clinic_api only; the key never reaches SQL.
--- Part of db/rls.sql; run only through it (one transaction, file order).
--- ==========================================================================
-
--- Field encryption helpers for the api: hand out stored values, take fe2 packets; the key never reaches SQL.
--- Only clinic_api may call them. The old signature is dropped first.
 DROP FUNCTION IF EXISTS public.medical_bodies_to_encrypt(text, text, boolean, integer, integer);
 CREATE FUNCTION public.medical_bodies_to_encrypt(
   p_table text,
@@ -33,8 +25,6 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  -- Rows that are not yet bound fe2 packets (plaintext or fe1), plus fe2
-  -- packets under another key id when re-encrypting after a rotation.
   IF p_table = 'visit_notes' THEN
     RETURN QUERY
       SELECT n.id, n.appointment_id, n.body

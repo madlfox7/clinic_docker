@@ -1,5 +1,3 @@
-# Never part of a build context: keys, certificates, local settings,
-# audit anchors, and what no image copies. Patterns with **/ match at any depth.
 **/secrets/
 **/*.key
 **/*.pem
