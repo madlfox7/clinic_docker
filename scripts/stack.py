@@ -350,7 +350,7 @@ def cmd_restart():
     try:
         start_stack(["-d", "--no-recreate", "--wait"])
     except Stop:
-        err("restart: a service did not come up running/healthy (see: python3 scripts/stack.py ps; python3 scripts/stack.py logs; make audit-verify).")
+        err("restart: a service did not come up running/healthy (see: make ps; make logs; make audit-verify).")
         raise
 
 
