@@ -1,4 +1,4 @@
-"""make ngrok / make ngrok-off (scripts/ngrok_demo.sh) without Docker or a
+"""make ngrok / make ngrok-off (experiments/ngrok_demo.sh) without Docker or a
 real tunnel: a fake ngrok and a fake COMPOSE record what they were given.
 The real ngrok is kept out of PATH (every directory that has one is dropped)."""
 import json
@@ -117,8 +117,8 @@ class Demo:
         return done
 
     def script(self, mode: str, **env: str) -> subprocess.CompletedProcess:
-        """scripts/ngrok_demo.sh itself, as the Makefile calls it: its own exit code."""
-        done = subprocess.run(["./scripts/ngrok_demo.sh", mode], cwd=self.root,
+        """experiments/ngrok_demo.sh itself, as the Makefile calls it: its own exit code."""
+        done = subprocess.run(["./experiments/ngrok_demo.sh", mode], cwd=self.root,
                               env={**self.env, "COMPOSE": str(self.compose), "MAKE": MAKE,
                                    "PYTHON": "python3", **env},
                               capture_output=True, text=True, timeout=120)
@@ -287,8 +287,8 @@ def test_make_ngrok_off_goes_back_to_the_dotenv_address(tmp_path):
 
 def test_makefile_ngrok_targets_pass_the_compose_command():
     makefile = (ROOT / "Makefile").read_text()
-    assert '\tCOMPOSE="$(COMPOSE)" MAKE="$(MAKE)" PYTHON="$(PYTHON)" ./scripts/ngrok_demo.sh on\n' in makefile
-    assert '\tCOMPOSE="$(COMPOSE)" MAKE="$(MAKE)" PYTHON="$(PYTHON)" ./scripts/ngrok_demo.sh off\n' in makefile
+    assert '\tCOMPOSE="$(COMPOSE)" MAKE="$(MAKE)" PYTHON="$(PYTHON)" ./experiments/ngrok_demo.sh on\n' in makefile
+    assert '\tCOMPOSE="$(COMPOSE)" MAKE="$(MAKE)" PYTHON="$(PYTHON)" ./experiments/ngrok_demo.sh off\n' in makefile
     assert "tests/test_ngrok_demo.py" in makefile
 
 

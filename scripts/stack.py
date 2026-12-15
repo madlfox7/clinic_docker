@@ -2,7 +2,7 @@
 """Stack lifecycle; the Makefile only gives short names to some of these.
 
     python3 scripts/stack.py start|restart|stop|clean|reset|fclean|logs|ps
-    python3 scripts/stack.py audit-verify|tls-check|test|ngrok on|ngrok off
+    python3 scripts/stack.py audit-verify|tls-check|test
 
 Settings come from the environment (make passes its command-line ones):
 COMPOSE, PYTHON, CONFIRM, RETIRE_FORCE, VERIFY_ARGS, TEST_*, PYTEST_ARGS.
@@ -394,14 +394,6 @@ def cmd_test():
         child_failed(done)
 
 
-def cmd_ngrok(mode):
-    say(f'COMPOSE="{COMPOSE_TEXT}" MAKE="{MAKE}" PYTHON="{PYTHON}" ./scripts/ngrok_demo.sh {mode}')
-    env = dict(os.environ, COMPOSE=COMPOSE_TEXT, MAKE=MAKE, PYTHON=PYTHON)
-    done = run(["./scripts/ngrok_demo.sh", mode], env=env)
-    if done.returncode != 0:
-        child_failed(done)
-
-
 COMMANDS = {
     "start": (cmd_start, "create .env and secrets if missing, build and start; data is kept"),
     "stop": (lambda: simple("stop"), "stop the containers"),
@@ -414,7 +406,6 @@ COMMANDS = {
     "audit-verify": (cmd_audit_verify, "check the audit hash chain, anchors and registry (VERIFY_ARGS=--strict)"),
     "tls-check": (cmd_tls_check, "check the proxy certificate and ports as Compose will use them"),
     "test": (cmd_test, "run the test suite (TEST_BASE, TEST_CA, TEST_MAILPIT, TEST_PROJECT, PYTEST_ARGS)"),
-    "ngrok": (None, "ngrok on: public demo in tunnel mode; ngrok off: back to the .env address"),
 }
 
 
@@ -433,12 +424,7 @@ def main(argv):
     if name not in COMMANDS:
         err(f"unknown command: {name}\n\n{usage()}")
         return 2
-    if name == "ngrok":
-        if rest not in (["on"], ["off"]):
-            err("usage: python3 scripts/stack.py ngrok on|off")
-            return 2
-        action = lambda: cmd_ngrok(rest[0])
-    elif rest:
+    if rest:
         err(f"{name} takes no arguments")
         return 2
     else:

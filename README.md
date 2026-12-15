@@ -7,7 +7,7 @@ make start
 Цели `make` (`python3 scripts/stack.py` выводит список):
 
 - `make start` — создаёт `.env` и `secrets/`, если их нет, собирает и запускает стек; данные БД сохраняются, повторный запуск ничего не удаляет.
-- `make stop`, `make restart` — остановка и перезапуск контейнеров. `make restart` = `stop`, затем те же контейнеры поднимаются по цепочке зависимостей (`up -d --no-recreate --wait`: db → migrate → audit_prepare → seed → api → proxy) с проверками `make start`, но без пересборки; режим туннеля `python3 scripts/stack.py ngrok on` сохраняется. Если сервис не стал running/healthy (например, `audit_anchor` красный), restart завершается с ошибкой.
+- `make stop`, `make restart` — остановка и перезапуск контейнеров. `make restart` = `stop`, затем те же контейнеры поднимаются по цепочке зависимостей (`up -d --no-recreate --wait`: db → migrate → audit_prepare → seed → api → proxy) с проверками `make start`, но без пересборки; режим туннеля сохраняется. Если сервис не стал running/healthy (например, `audit_anchor` красный), restart завершается с ошибкой.
 - `make clean` — удаляет контейнеры и сети Compose (`down`), данные БД сохраняются.
 - `make logs`, `make ps` — логи всех сервисов (`logs -f`) и список контейнеров.
 - `make test` — тесты против запущенного стека; адреса и проект меняются переменными `TEST_BASE` (по умолчанию `https://localhost:8450`), `TEST_MAILPIT` (`http://127.0.0.1:8025`), `TEST_PROJECT`, а также `PYTHON` и `PYTEST_ARGS`.
@@ -149,16 +149,16 @@ docker compose logs --tail=100 api
 
 1. Установите ngrok и один раз сохраните свой authtoken: `ngrok config add-authtoken <token>`. Токен хранится в конфиге ngrok (или в `NGROK_AUTHTOKEN`), в репозитории и `.env` его нет, и скрипт его не печатает.
 2. В `.env` укажите зарезервированный домен: `NGROK_DOMAIN=outspoken-wiry-fabric.ngrok-free.dev` (он уже есть в `.env.example`).
-3. `python3 scripts/stack.py ngrok on` проверяет ngrok, authtoken и домен, запускает `make start` с `PUBLIC_BASE_URL=https://$NGROK_DOMAIN` и `CLINIC_PUBLIC_TUNNEL=1` через окружение (`.env` не меняется) и открывает туннель на HTTPS-порт стенда (`CLINIC_PROXY_TLS_PORT`) с проверкой сертификата по `secrets/tls/ca.crt`. Ссылки в письмах и 308 с HTTP ведут на адрес туннеля.
-4. Ctrl+C закрывает туннель, стенд продолжает работать со ссылками на туннель. `python3 scripts/stack.py ngrok off` перезапускает стенд с адресом из `.env` (localhost).
+3. `experiments/ngrok_demo.sh on` проверяет ngrok, authtoken и домен, запускает `make start` с `PUBLIC_BASE_URL=https://$NGROK_DOMAIN` и `CLINIC_PUBLIC_TUNNEL=1` через окружение (`.env` не меняется) и открывает туннель на HTTPS-порт стенда (`CLINIC_PROXY_TLS_PORT`) с проверкой сертификата по `secrets/tls/ca.crt`. Ссылки в письмах и 308 с HTTP ведут на адрес туннеля.
+4. Ctrl+C закрывает туннель, стенд продолжает работать со ссылками на туннель. `experiments/ngrok_demo.sh off` перезапускает стенд с адресом из `.env` (localhost).
 
 Не запускайте `ngrok http 8080`: HTTP-порт отвечает 308 и перенаправляет на `https://localhost:…`. Туннель должен вести на HTTPS-порт стенда.
 
-Если Docker у вас работает только через `sudo`, обычный `sudo` сбрасывает `PUBLIC_BASE_URL` и `CLINIC_PUBLIC_TUNNEL`, и контейнеры остались бы на адресе из `.env`. Поэтому после `make start` скрипт сверяет адрес в контейнерах `api` и `proxy` с `https://$NGROK_DOMAIN` и при расхождении останавливается с ошибкой, не запуская ngrok. Запускайте Docker без `sudo` (группа `docker`) или сохраняйте окружение: `COMPOSE="sudo -E docker compose" python3 scripts/stack.py ngrok on` (если sudoers запрещает `-E` — `sudo --preserve-env=PUBLIC_BASE_URL,CLINIC_PUBLIC_TUNNEL docker compose`).
+Если Docker у вас работает только через `sudo`, обычный `sudo` сбрасывает `PUBLIC_BASE_URL` и `CLINIC_PUBLIC_TUNNEL`, и контейнеры остались бы на адресе из `.env`. Поэтому после `make start` скрипт сверяет адрес в контейнерах `api` и `proxy` с `https://$NGROK_DOMAIN` и при расхождении останавливается с ошибкой, не запуская ngrok. Запускайте Docker без `sudo` (группа `docker`) или сохраняйте окружение: `COMPOSE="sudo -E docker compose" experiments/ngrok_demo.sh on` (если sudoers запрещает `-E` — `sudo --preserve-env=PUBLIC_BASE_URL,CLINIC_PUBLIC_TUNNEL docker compose`).
 
 При первом заходе ngrok показывает свою страницу-предупреждение, нажмите «Visit Site». За ngrok все посетители приходят с одного адреса, поэтому лимиты входа и регистрации по источнику общие для всех. Mailpit через туннель не открывается: открывайте его по `http://127.0.0.1:<порт Mailpit>`, не через `localhost` (на `localhost` браузер после HTTPS-стенда включает HSTS).
 
-**Внимание:** пока туннель открыт, сайт доступен всем, у кого есть ссылка. Дополнительную защиту туннеля (пароль ngrok, OAuth, список IP) решено не ставить. Закрывайте туннель и выполняйте `python3 scripts/stack.py ngrok off` сразу после демо.
+**Внимание:** пока туннель открыт, сайт доступен всем, у кого есть ссылка. Дополнительную защиту туннеля (пароль ngrok, OAuth, список IP) решено не ставить. Закрывайте туннель и выполняйте `experiments/ngrok_demo.sh off` сразу после демо.
 
 ### Рабочее время и генерация слотов
 
