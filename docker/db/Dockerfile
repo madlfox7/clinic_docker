@@ -6,3 +6,4 @@ COPY db/set_api_password.sql /migrations/set_api_password.sql
 COPY db/rls.sql /migrations/rls.sql
 COPY db/rls/ /migrations/rls/
 COPY db/set_auditor_password.sql /migrations/set_auditor_password.sql
+COPY --chmod=0755 docker/db/migrate.sh /migrations/migrate.sh
