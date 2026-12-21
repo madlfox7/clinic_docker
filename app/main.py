@@ -174,6 +174,11 @@ async def unexpected_error(request: Request, exc: Exception):
         return HTMLResponse(_FALLBACK_500, status_code=500)
 
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 app.include_router(auth_router)
 app.include_router(booking_router)
 app.include_router(admin_router)

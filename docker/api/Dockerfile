@@ -6,8 +6,9 @@ RUN useradd --system --uid 10001 app
 
 COPY app/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY --chown=app:app app/ .
+COPY app/ .
 
+ENV PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8000
 USER app
 CMD ["sh", "-c", "python -m cli.migrate_medical_fields && exec uvicorn main:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]
