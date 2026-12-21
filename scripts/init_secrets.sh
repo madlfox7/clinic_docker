@@ -213,6 +213,8 @@ for entry in postgres_password:999 clinic_api_password:10001 \
   echo "        or: sudo chown $reader_uid:$reader_uid $secret_file && sudo chmod 400 $secret_file" >&2
 done
 
+acl_failed=0
+
 API_UID=10001
 for key_file in secrets/field_encryption_key secrets/field_encryption_previous_keys; do
   if [ ! -O "$key_file" ]; then
@@ -227,6 +229,7 @@ for key_file in secrets/field_encryption_key secrets/field_encryption_previous_k
     chown "$API_UID:$API_UID" "$key_file"
     continue
   fi
+  acl_failed=1
   echo "warning $key_file: cannot grant read access to the api user (uid $API_UID)." >&2
   echo "        Install the acl package and rerun, or: sudo chown $API_UID:$API_UID $key_file" >&2
 done
@@ -243,10 +246,19 @@ else
     chown "$AUDIT_UID:$AUDIT_UID" "$key_file"
     chmod 400 "$key_file"
   else
+    acl_failed=1
     echo "warning $key_file stays 600: cannot grant read access to audit_anchor (uid $AUDIT_UID)." >&2
     echo "        audit_anchor will not start until it can read the key. Install the acl package and rerun," >&2
     echo "        or: sudo chown $AUDIT_UID:$AUDIT_UID $key_file && sudo chmod 400 $key_file" >&2
   fi
+fi
+
+if [ "$acl_failed" = 1 ] && [ "$(uname -s)" = Linux ]; then
+  echo "error   cannot grant container read access to key files in secrets/ without setfacl." >&2
+  echo "        Install ACL tools and rerun make start:" >&2
+  echo "        sudo apt-get update && sudo apt-get install -y acl" >&2
+  echo "        make start" >&2
+  exit 1
 fi
 
 if [ -f .env ] && grep -E '^(POSTGRES_PASSWORD|CLINIC_API_PASSWORD|SESSION_SECRET|SMTP_PASSWORD)=' .env >/dev/null 2>&1; then

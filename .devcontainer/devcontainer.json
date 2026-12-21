@@ -1,0 +1,4 @@
+{
+  "name": "clinic_docker",
+  "postCreateCommand": "command -v setfacl >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y acl)"
+}
