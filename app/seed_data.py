@@ -72,3 +72,24 @@ SEED_APPOINTMENTS = [
 SEED_TIME_OFF_REQUESTS = [
     ("doc6@clinic.local", date(2027, 2, 15), date(2027, 2, 19), "Family trip"),
 ]
+
+SEED_MEDICAL_RECORDS = [
+    (
+        "pat3@clinic.local",
+        "doc3@clinic.local",
+        "note",
+        "Initial cardiology assessment: BP 125/80 mmHg, regular sinus rhythm, resting ECG within normal limits. Recommended follow-up in 6 months.",
+    ),
+    (
+        "pat4@clinic.local",
+        "doc6@clinic.local",
+        "note",
+        "Tension-type headache, mild frequency, no focal neurological deficits. Advised regular sleep schedule and work breaks.",
+    ),
+    (
+        "pat5@clinic.local",
+        "doc8@clinic.local",
+        "prescription",
+        "Cetirizine 10 mg: 1 tablet once daily in the evening for 10 days; gentle fragrance-free moisturizer twice daily.",
+    ),
+]

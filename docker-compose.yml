@@ -138,6 +138,7 @@ services:
     secrets:
       - clinic_api_password
       - demo_password
+      - field_encryption_key
     tmpfs:
       - /tmp:noexec,nosuid,nodev,mode=1777,size=64m
     mem_limit: 256m

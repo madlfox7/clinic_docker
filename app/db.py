@@ -11,6 +11,7 @@ from passlib.context import CryptContext
 
 from security.client_ip import client_ip
 from security.csrf import csrf_token
+from security.field_crypto import CURRENT_KEY_SECRET, Keyring
 from security.secret_files import read_secret
 from security.session_config import (
     ABSOLUTE_SECONDS,
@@ -25,6 +26,7 @@ from seed_data import (
     SEED_DOCTORS,
     SEED_APPOINTMENTS,
     SEED_HOLIDAYS,
+    SEED_MEDICAL_RECORDS,
     SEED_SERVICES,
     SEED_TIME_OFF_REQUESTS,
     SEED_WORK_HOURS,
@@ -574,9 +576,11 @@ def _seed_ids(emails):
 
 
 def seed_demo_activity():
-    """Future bookings and one leave request, written the way the app writes them."""
+    """Future bookings, demo medical records, and one leave request."""
     emails = {"reg@clinic.local"}
     for patient, doctor, _service in SEED_APPOINTMENTS:
+        emails.update((patient, doctor))
+    for patient, doctor, _record_type, _body in SEED_MEDICAL_RECORDS:
         emails.update((patient, doctor))
     for doctor, *_rest in SEED_TIME_OFF_REQUESTS:
         emails.add(doctor)
@@ -585,6 +589,12 @@ def seed_demo_activity():
     for patient, doctor, service in SEED_APPOINTMENTS:
         if ids.keys() >= {"reg@clinic.local", patient, doctor}:
             _seed_booking(ids["reg@clinic.local"], ids[patient], ids[doctor], service)
+    keyring = Keyring.from_texts(read_secret(CURRENT_KEY_SECRET))
+    for patient, doctor, record_type, body in SEED_MEDICAL_RECORDS:
+        if ids.keys() >= {patient, doctor}:
+            _seed_medical_record(
+                keyring, ids[patient], ids[doctor], record_type, body
+            )
     for doctor, starts_on, ends_on, comment in SEED_TIME_OFF_REQUESTS:
         if doctor in ids:
             _seed_time_off_request(ids[doctor], starts_on, ends_on, comment)
@@ -654,6 +664,56 @@ def _seed_booking(registrar_id, patient_id, doctor_user_id, service):
                 )
                 appointment_id = cur.fetchone()[0]
                 record_audit_event(cur, "appointment.book", "appointment", appointment_id)
+    finally:
+        conn.close()
+
+
+def _seed_medical_record(keyring, patient_id, doctor_user_id, record_type, body):
+    table = "visit_notes" if record_type == "note" else "prescriptions"
+    action = "medical.note.save" if record_type == "note" else "medical.prescription.add"
+    conn = db()
+    try:
+        with conn:
+            _set_db_context(conn, ROLE_BY_APP["doctor"], doctor_user_id)
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT a.id, a.doctor_id
+                    FROM appointments a
+                    JOIN doctors d ON d.id = a.doctor_id
+                    WHERE a.patient_user_id = %s
+                      AND d.user_id = %s
+                      AND a.status IN ('scheduled', 'completed')
+                    ORDER BY a.starts_at
+                    LIMIT 1
+                    """,
+                    (patient_id, doctor_user_id),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return
+                appointment_id, doctor_id = row
+                cur.execute(
+                    f"SELECT 1 FROM {table} WHERE appointment_id = %s LIMIT 1",
+                    (appointment_id,),
+                )
+                if cur.fetchone() is not None:
+                    return
+                cur.execute(
+                    "SELECT nextval(%s::regclass)", (f"public.{table}_id_seq",)
+                )
+                record_id = cur.fetchone()[0]
+                stored_body = keyring.encrypt(table, record_id, appointment_id, body)
+                cur.execute(
+                    f"""
+                    INSERT INTO {table} (
+                        id, appointment_id, doctor_id, patient_user_id, body
+                    )
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (record_id, appointment_id, doctor_id, patient_id, stored_body),
+                )
+                record_audit_event(cur, action, "appointment", appointment_id)
     finally:
         conn.close()
 
