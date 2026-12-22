@@ -261,6 +261,41 @@ services:
       retries: 5
       start_period: 5s
 
+  backup:
+    <<: *hardened
+    build:
+      context: .
+      dockerfile: docker/backup/Dockerfile
+    user: "999:999"
+    environment:
+      <<: [*tz, *db-client]
+      PGUSER: clinic_backup
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-3600}
+      BACKUP_KEEP_COUNT: ${BACKUP_KEEP_COUNT:-5}
+    secrets:
+      - backup_db_password
+      - backup_encryption_key
+    volumes:
+      - backup_data:/backups
+      - wal_archive:/wal_archive
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,mode=1777,size=128m
+    mem_limit: 256m
+    cpus: "0.5"
+    pids_limit: 64
+    networks:
+      - backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/backup.sh", "--health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
   proxy:
     <<: *hardened
     build:
@@ -328,6 +363,7 @@ secrets:
 volumes:
   db_data:
   wal_archive:
+  backup_data:
   audit_status: {}
   audit_anchors:
     external: true
