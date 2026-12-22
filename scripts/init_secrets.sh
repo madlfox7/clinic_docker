@@ -195,6 +195,7 @@ chmod 700 secrets
 for entry in postgres_password:999 clinic_api_password:10001 \
   session_secret:10001 smtp_password:10001 demo_password:10001 \
   audit_db_password:10002 backup_db_password:999 \
+  socket_proxy_db_password:0 \
   tls/server.key:101 tls/server.crt:101; do
   secret_file="secrets/${entry%%:*}"
   reader_uid="${entry##*:}"
