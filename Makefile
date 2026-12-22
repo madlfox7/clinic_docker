@@ -10,6 +10,10 @@ reset:
 	$(PYTHON) scripts/stack.py reset
 audit-verify:
 	$(PYTHON) scripts/stack.py audit-verify
+backup:
+	$(PYTHON) scripts/stack.py backup
+backup-verify:
+	$(PYTHON) scripts/stack.py backup-verify
 check-rls:
 	$(PYTHON) scripts/check_rls_order.py
 stop:
@@ -26,6 +30,6 @@ tls-check:
 	$(PYTHON) scripts/stack.py tls-check
 help:
 	@$(PYTHON) scripts/stack.py help
-	@echo "  check-rls    static check of RLS part order and SECURITY DEFINER (no Docker)"
+	@echo "  check-rls      static check of RLS part order and SECURITY DEFINER (no Docker)"
 
-.PHONY: start restart clean reset audit-verify check-rls stop fclean logs ps test tls-check help
+.PHONY: start restart clean reset audit-verify backup backup-verify check-rls stop fclean logs ps test tls-check help

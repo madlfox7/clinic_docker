@@ -369,6 +369,17 @@ def cmd_audit_verify():
     simple("exec", "-T", "audit_anchor", "python", "verify_audit.py", *shlex.split(VERIFY_ARGS))
 
 
+def cmd_backup():
+    simple("exec", "-T", "backup", "/usr/local/bin/backup.sh", "--once")
+
+
+def cmd_backup_verify():
+    say(f"{PYTHON} scripts/verify_backup.py")
+    done = run([PYTHON, "scripts/verify_backup.py"], env=dict(os.environ, COMPOSE=COMPOSE_TEXT))
+    if done.returncode != 0:
+        child_failed(done)
+
+
 def cmd_tls_check():
     say(f"{COMPOSE_TEXT} config --format json | {PYTHON} scripts/tls_compose_env.py")
     config = compose("config", "--format", "json", stdout=subprocess.PIPE)
@@ -402,6 +413,8 @@ COMMANDS = {
     "logs": (lambda: simple("logs", "-f"), "follow the logs of all services"),
     "ps": (lambda: simple("ps"), "list the containers"),
     "audit-verify": (cmd_audit_verify, "check the audit hash chain, anchors and registry (VERIFY_ARGS=--strict)"),
+    "backup": (cmd_backup, "run an immediate encrypted base backup and logical dump"),
+    "backup-verify": (cmd_backup_verify, "verify HMAC, decrypt, PITR-restore into temp postgres and report RPO/RTO"),
     "tls-check": (cmd_tls_check, "check the proxy certificate and ports as Compose will use them"),
     "test": (cmd_test, "run the test suite (TEST_BASE, TEST_CA, TEST_MAILPIT, TEST_PROJECT, PYTEST_ARGS)"),
 }
@@ -409,7 +422,7 @@ COMMANDS = {
 
 def usage():
     lines = ["usage: python3 scripts/stack.py <command>", ""]
-    lines += [f"  {name:<13}{text}" for name, (_, text) in COMMANDS.items()]
+    lines += [f"  {name:<15}{text}" for name, (_, text) in COMMANDS.items()]
     lines += ["", "  RETIRE_FORCE=yes with CONFIRM=yes: reset/fclean even if the audit chain is broken (logged as forced)"]
     return "\n".join(lines)
 
