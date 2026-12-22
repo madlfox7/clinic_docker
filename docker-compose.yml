@@ -311,6 +311,8 @@ services:
       - "999"
     environment:
       <<: *db-client
+      WAL_ARCHIVE_VOLUME: ${COMPOSE_PROJECT_NAME}_wal_archive
+      RESTORE_STAGING_VOLUME: ${COMPOSE_PROJECT_NAME}_restore_staging
     secrets:
       - socket_proxy_db_password
     volumes:

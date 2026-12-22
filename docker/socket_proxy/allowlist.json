@@ -5,8 +5,8 @@
   "network_mode": "none",
   "label": "clinic.socket_proxy",
   "volumes": [
-    {"suffix": "_wal_archive", "target": "/wal_archive"},
-    {"suffix": "_restore_staging", "target": "/restore"}
+    {"env": "WAL_ARCHIVE_VOLUME", "target": "/wal_archive"},
+    {"env": "RESTORE_STAGING_VOLUME", "target": "/restore"}
   ],
   "name_prefix": "clinic-restore-",
   "max_request_bytes": 16384,

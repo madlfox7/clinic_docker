@@ -31,6 +31,7 @@ with open(CONFIG, encoding="utf-8") as fh:
     CFG = json.load(fh)
 
 LABEL = CFG["label"]
+ALLOWED_VOLUMES = {v["target"]: os.environ.get(v["env"], "") for v in CFG["volumes"]}
 VERSION_PREFIX = re.compile(r"^/v\d+(\.\d+)?(?=/)")
 CONTAINER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 CONTAINER_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,80}$")
@@ -315,8 +316,7 @@ def check_create(query, body):
             raise Denied("volumes must be mounted read-only")
         source = m.get("Source") or ""
         match = [v for v in CFG["volumes"] if v["target"] == m.get("Target")]
-        if not match or not VOLUME_NAME.match(source) or not source.endswith(match[0]["suffix"]) \
-                or len(source) <= len(match[0]["suffix"]):
+        if not match or not VOLUME_NAME.match(source) or source != ALLOWED_VOLUMES.get(m.get("Target")):
             raise Denied("volume is not allowed")
         seen.add(m.get("Target"))
     if len(seen) != len(CFG["volumes"]):
