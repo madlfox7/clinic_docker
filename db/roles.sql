@@ -118,3 +118,18 @@ $$;
 ALTER ROLE clinic_backup LOGIN NOSUPERUSER BYPASSRLS REPLICATION NOCREATEDB NOCREATEROLE;
 ALTER ROLE clinic_backup SET timezone TO 'Asia/Yerevan';
 GRANT pg_read_all_data TO clinic_backup WITH INHERIT TRUE;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'clinic_socket_proxy') THEN
+    CREATE ROLE clinic_socket_proxy LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
+  END IF;
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO clinic_socket_proxy', current_database());
+END
+$$;
+
+ALTER ROLE clinic_socket_proxy LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
+ALTER ROLE clinic_socket_proxy SET timezone TO 'Asia/Yerevan';
+GRANT USAGE ON SCHEMA public TO clinic_socket_proxy;
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM clinic_socket_proxy;
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM clinic_socket_proxy;

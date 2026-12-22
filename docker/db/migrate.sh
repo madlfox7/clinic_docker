@@ -20,3 +20,8 @@ psql -X -v ON_ERROR_STOP=1 -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
 [ -s /run/secrets/backup_db_password ] || { echo 'backup_db_password missing' >&2; exit 1; }
 psql -X -v ON_ERROR_STOP=1 -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   -f /migrations/set_backup_password.sql
+psql -X -v ON_ERROR_STOP=1 -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -f /migrations/socket_proxy_audit.sql
+[ -s /run/secrets/socket_proxy_db_password ] || { echo 'socket_proxy_db_password missing' >&2; exit 1; }
+psql -X -v ON_ERROR_STOP=1 -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -f /migrations/set_socket_proxy_password.sql

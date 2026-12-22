@@ -725,7 +725,7 @@ BEGIN
     SELECT 1 FROM pg_constraint
     WHERE conname = 'audit_events_actor_role_check'
       AND conrelid = 'public.audit_events'::regclass
-      AND pg_get_constraintdef(oid) <> 'CHECK ((actor_role = ANY (ARRAY[''admin''::text, ''doctor''::text, ''patient''::text, ''registrar''::text, ''anonymous''::text])))'
+      AND pg_get_constraintdef(oid) <> 'CHECK ((actor_role = ANY (ARRAY[''admin''::text, ''doctor''::text, ''patient''::text, ''registrar''::text, ''anonymous''::text, ''system''::text])))'
   ) THEN
     ALTER TABLE public.audit_events DROP CONSTRAINT audit_events_actor_role_check;
   END IF;
@@ -735,7 +735,7 @@ BEGIN
       AND conrelid = 'public.audit_events'::regclass
   ) THEN
     ALTER TABLE public.audit_events ADD CONSTRAINT audit_events_actor_role_check
-      CHECK (actor_role IN ('admin', 'doctor', 'patient', 'registrar', 'anonymous'));
+      CHECK (actor_role IN ('admin', 'doctor', 'patient', 'registrar', 'anonymous', 'system'));
   END IF;
 END
 $$;
@@ -745,7 +745,7 @@ BEGIN
     SELECT 1 FROM pg_constraint
     WHERE conname = 'audit_events_actor_check'
       AND conrelid = 'public.audit_events'::regclass
-      AND pg_get_constraintdef(oid) <> 'CHECK ((((actor_user_id IS NOT NULL) AND (actor_role <> ''anonymous''::text)) OR ((actor_user_id IS NULL) AND (actor_role = ''anonymous''::text) AND (action = ANY (ARRAY[''auth.login.failure''::text, ''auth.rate_limited''::text])))))'
+      AND pg_get_constraintdef(oid) <> 'CHECK ((((actor_user_id IS NOT NULL) AND (actor_role <> ''anonymous''::text) AND (actor_role <> ''system''::text)) OR ((actor_user_id IS NULL) AND (actor_role = ''anonymous''::text) AND (action = ANY (ARRAY[''auth.login.failure''::text, ''auth.rate_limited''::text]))) OR ((actor_user_id IS NULL) AND (actor_role = ''system''::text) AND (action = ANY (ARRAY[''socket_proxy.allow''::text, ''socket_proxy.deny''::text])))))'
   ) THEN
     ALTER TABLE public.audit_events DROP CONSTRAINT audit_events_actor_check;
   END IF;
@@ -756,11 +756,16 @@ BEGIN
   ) THEN
     ALTER TABLE public.audit_events ADD CONSTRAINT audit_events_actor_check
       CHECK (
-        (actor_user_id IS NOT NULL AND actor_role <> 'anonymous')
+        (actor_user_id IS NOT NULL AND actor_role <> 'anonymous' AND actor_role <> 'system')
         OR (
           actor_user_id IS NULL
           AND actor_role = 'anonymous'
           AND action IN ('auth.login.failure', 'auth.rate_limited')
+        )
+        OR (
+          actor_user_id IS NULL
+          AND actor_role = 'system'
+          AND action IN ('socket_proxy.allow', 'socket_proxy.deny')
         )
       );
   END IF;
@@ -772,7 +777,8 @@ BEGIN
     SELECT 1 FROM pg_constraint
     WHERE conname = 'audit_events_reason_check'
       AND conrelid = 'public.audit_events'::regclass
-      AND pg_get_constraintdef(oid) NOT LIKE '%''registration''%'
+      AND (pg_get_constraintdef(oid) NOT LIKE '%''registration''%'
+           OR pg_get_constraintdef(oid) NOT LIKE '%socket!_proxy.%' ESCAPE '!')
   ) THEN
     ALTER TABLE public.audit_events DROP CONSTRAINT audit_events_reason_check;
   END IF;
@@ -788,10 +794,14 @@ BEGIN
   ) THEN
     ALTER TABLE public.audit_events
       ADD CONSTRAINT audit_events_reason_check
-      CHECK (reason IS NULL OR reason IN (
+      CHECK ((reason IS NULL OR reason IN (
         'bad_credentials', 'blocked', 'login', 'password_reset', 'email_change',
         'idle_timeout', 'absolute_timeout', 'unverified', 'email_verification',
         'registration'
+      ))
+      OR (
+        action IN ('socket_proxy.allow', 'socket_proxy.deny')
+        AND char_length(reason) BETWEEN 1 AND 300
       ));
   END IF;
 END
