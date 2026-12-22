@@ -36,6 +36,54 @@ def compose_config():
     return json.loads(res.stdout)
 
 
+def wal_archive_state():
+    script = """
+set -eu
+wal_count=0
+latest_wal_ts=0
+for w in /wal_archive/*.gz; do
+  [ -f "$w" ] || continue
+  wal_count=$(( wal_count + 1 ))
+  ts="$(stat -c %Y "$w")"
+  [ "$ts" -gt "$latest_wal_ts" ] && latest_wal_ts="$ts"
+done
+printf 'WAL_COUNT=%s\nWAL_LATEST_TS=%s\nNOW_TS=%s\n' "$wal_count" "$latest_wal_ts" "$(date +%s)"
+"""
+    res = subprocess.run(COMPOSE + ["exec", "-T", "backup", "sh", "-c", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if res.returncode != 0:
+        fail(f"failed to read WAL archive state: {res.stderr.strip()}")
+    meta = {}
+    for line in res.stdout.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            meta[k] = v.strip()
+    return meta
+
+
+def switch_wal(pg_user, pg_db):
+    sql = ("WITH b AS (SELECT pg_current_wal_lsn() AS lsn), s AS (SELECT pg_switch_wal() FROM b) "
+           "SELECT b.lsn || '|' || pg_current_wal_lsn() || '|' || pg_walfile_name(pg_current_wal_lsn() - 1) "
+           "FROM b, s;")
+    res = subprocess.run(
+        COMPOSE + ["exec", "-T", "db", "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", pg_user, "-d", pg_db, "-At", "-c", sql],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    if res.returncode != 0:
+        fail(f"pg_switch_wal failed: {res.stderr.strip()}")
+    before, after, closed = res.stdout.strip().split("|")
+    if before == after:
+        return None
+    for _ in range(20):
+        check = subprocess.run(
+            COMPOSE + ["exec", "-T", "backup", "test", "-f", f"/wal_archive/{closed}.gz"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if check.returncode == 0:
+            return closed
+        time.sleep(0.5)
+    fail(f"WAL segment {closed} was not archived within 10s")
+
+
 def query_live_state():
     sql_block = "\n".join(f"SELECT '{t}', count(*) FROM {t};" for t in TABLES)
     script = f"""
@@ -47,15 +95,6 @@ chmod 600 "$PGPASSFILE"
 printf '%s:5432:*:%s:%s\\n' "${{PGHOST:-db}}" "${{PGUSER:-clinic_backup}}" "$(tr -d '\\r\\n' < /run/secrets/backup_db_password)" > "$PGPASSFILE"
 latest_base="$(ls -1 /backups/base_*.tar.gz.enc 2>/dev/null | sort | tail -n 1 || true)"
 printf 'BASE=%s\\n' "$latest_base"
-wal_count=0
-latest_wal_ts=0
-for w in /wal_archive/*.gz; do
-  [ -f "$w" ] || continue
-  wal_count=$(( wal_count + 1 ))
-  ts="$(stat -c %Y "$w")"
-  [ "$ts" -gt "$latest_wal_ts" ] && latest_wal_ts="$ts"
-done
-printf 'WAL_COUNT=%s\\nWAL_LATEST_TS=%s\\nNOW_TS=%s\\n' "$wal_count" "$latest_wal_ts" "$(date +%s)"
 psql -X -v ON_ERROR_STOP=1 -h "${{PGHOST:-db}}" -U "${{PGUSER:-clinic_backup}}" -d "${{PGDATABASE:-clinic}}" -At -F "|" <<'SQL'
 {sql_block}
 SQL
@@ -162,6 +201,8 @@ def main():
     pg_db = db_env.get("POSTGRES_DB") or "clinic"
 
     t0 = time.monotonic()
+    wal_meta = wal_archive_state()
+    switched = switch_wal(pg_user, pg_db)
     meta, live_counts = query_live_state()
     base_path = meta.get("BASE", "")
     if not base_path:
@@ -173,6 +214,10 @@ def main():
 
     print(f"Backup verified: {os.path.basename(base_path)}")
     print("HMAC-SHA256:     OK (verified before decryption)")
+    if switched:
+        print(f"WAL switch:      archived segment {switched}")
+    else:
+        print("WAL switch:      not needed (no new WAL since the last switch)")
     print("Table counts (live vs restored):")
     mismatches = []
     for t in TABLES:
@@ -192,13 +237,14 @@ def main():
             enc_ok = False
         print(f"  {t:<16} {encrypted}/{total} encrypted (fe2:) {'OK' if ok else 'PLAINTEXT FOUND'}")
 
-    wal_count = int(meta.get("WAL_COUNT", "0"))
-    wal_latest = int(meta.get("WAL_LATEST_TS", "0"))
-    now_ts = int(meta.get("NOW_TS", "0"))
+    wal_count = int(wal_meta.get("WAL_COUNT", "0"))
+    wal_latest = int(wal_meta.get("WAL_LATEST_TS", "0"))
+    now_ts = int(wal_meta.get("NOW_TS", "0"))
     wal_age = max(0, now_ts - wal_latest) if wal_latest > 0 else None
     wal_age_str = f"{wal_age}s" if wal_age is not None else "n/a"
-    print(f"WAL archive:     {wal_count} segment(s), latest archived {wal_age_str} ago")
-    print(f"RPO:             <= 60s (archive_timeout=60s; latest WAL age {wal_age_str})")
+    print(f"WAL archive:     {wal_count} segment(s), latest archived {wal_age_str} before this check")
+    print("RPO target:      archive_timeout=60s (max data loss window while the database is active)")
+    print(f"RPO measured:    latest archived WAL segment was {wal_age_str} old before this check")
     print(f"RTO:             {rto:.2f}s")
 
     if mismatches:
