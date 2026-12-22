@@ -5,9 +5,7 @@ import shlex
 import subprocess
 import sys
 import time
-import uuid
 
-POSTGRES_IMAGE = "postgres:16.15@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54"
 TABLES = ("users", "doctors", "appointments", "visit_notes", "prescriptions", "audit_events")
 ENCRYPTED_TABLES = ("visit_notes", "prescriptions")
 
@@ -114,71 +112,27 @@ SQL
     return meta, counts
 
 
-def decrypt_basebackup(base_path):
+def run_restore_via_proxy(base_path, wal_volume, staging_volume, pg_user, pg_db):
     script = """
 set -eu
-tmp="$(mktemp /tmp/verify_base.XXXXXX)"
-trap 'rm -f "$tmp"' EXIT
-/usr/local/bin/crypto.sh decrypt /run/secrets/backup_encryption_key "$1" "${1}.hmac" "$tmp"
-cat "$tmp"
-"""
-    res = subprocess.run(COMPOSE + ["exec", "-T", "backup", "sh", "-c", script, "--", base_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if res.returncode != 0:
-        fail(f"decrypt/HMAC verify failed: {res.stderr.decode(errors='replace').strip()}")
-    return res.stdout
-
-
-def run_temp_restore(wal_volume, pg_user, pg_db, base_tar_gz):
-    name = f"clinic-backup-verify-{uuid.uuid4().hex[:10]}"
-    count_sql = "\n".join(f"SELECT 'COUNT|{t}|' || count(*) FROM {t};" for t in TABLES)
-    enc_sql = "\n".join(
-        f"SELECT 'ENC|{t}|' || count(*) || '|' || count(*) FILTER (WHERE body LIKE 'fe2:%') FROM {t};"
-        for t in ENCRYPTED_TABLES
-    )
-    restore_script = f"""
-set -eu
-mkdir -p /tmp/pgdata
-chmod 700 /tmp/pgdata
-tar -xzf - -C /tmp/pgdata
-touch /tmp/pgdata/recovery.signal
-cat >> /tmp/pgdata/postgresql.auto.conf <<'CONF'
-archive_mode = 'off'
-listen_addresses = ''
-unix_socket_directories = '/tmp'
-restore_command = 'test -f /wal_archive/%f.gz && gzip -dc /wal_archive/%f.gz > %p'
-recovery_target_action = 'promote'
-CONF
-pg_ctl -D /tmp/pgdata -l /tmp/pg.log -w -t 60 start >/dev/null
-cleanup() {{ pg_ctl -D /tmp/pgdata -m fast stop >/dev/null 2>&1 || true; }}
+staging=/restore_staging
+cleanup() { rm -rf "$staging"/base.tar.gz "$staging"/restore.sh "$staging"/pg_user "$staging"/pg_db; }
 trap cleanup EXIT
-i=0
-while [ "$i" -lt 60 ]; do
-  in_rec="$(psql -X -h /tmp -U {shlex.quote(pg_user)} -d {shlex.quote(pg_db)} -At -c "SELECT pg_is_in_recovery();" 2>/dev/null || echo t)"
-  [ "$in_rec" = "f" ] && break
-  i=$(( i + 1 ))
-  sleep 1
-done
-[ "$in_rec" = "f" ] || {{ echo "recovery did not complete in time" >&2; cat /tmp/pg.log >&2; exit 1; }}
-psql -X -v ON_ERROR_STOP=1 -h /tmp -U {shlex.quote(pg_user)} -d {shlex.quote(pg_db)} -At <<'SQL'
-{count_sql}
-{enc_sql}
-SQL
+cleanup
+/usr/local/bin/crypto.sh decrypt /run/secrets/backup_encryption_key "$1" "${1}.hmac" "$staging/base.tar.gz"
+cp /usr/local/bin/restore.sh "$staging/restore.sh"
+printf '%s' "$4" > "$staging/pg_user"
+printf '%s' "$5" > "$staging/pg_db"
+chmod 644 "$staging/base.tar.gz" "$staging/restore.sh" "$staging/pg_user" "$staging/pg_db"
+/opt/python/bin/python3 /usr/local/bin/restore_client.py "$2" "$3"
 """
-    cmd = DOCKER + [
-        "run", "--rm", "-i",
-        "--name", name,
-        "--network", "none",
-        "--user", "999:999",
-        "-v", f"{wal_volume}:/wal_archive:ro",
-        POSTGRES_IMAGE,
-        "sh", "-c", restore_script,
-    ]
-    try:
-        res = subprocess.run(cmd, input=base_tar_gz, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    finally:
-        subprocess.run(DOCKER + ["rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    res = subprocess.run(
+        COMPOSE + ["exec", "-T", "backup", "sh", "-c", script, "--",
+                   base_path, wal_volume, staging_volume, pg_user, pg_db],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
     if res.returncode != 0:
-        fail(f"temporary restore failed: {res.stderr.decode(errors='replace').strip()}")
+        fail(f"restore verification failed: {res.stderr.decode(errors='replace').strip()}")
     restored_counts = {}
     enc_stats = {}
     for line in res.stdout.decode(errors="replace").splitlines():
@@ -195,7 +149,9 @@ def main():
         fail(f"cannot derive docker command from COMPOSE={COMPOSE_TEXT!r}")
     cfg = compose_config()
     project = cfg.get("name") or ""
-    wal_vol = ((cfg.get("volumes") or {}).get("wal_archive") or {}).get("name") or f"{project}_wal_archive"
+    volumes = cfg.get("volumes") or {}
+    wal_vol = (volumes.get("wal_archive") or {}).get("name") or f"{project}_wal_archive"
+    staging_vol = (volumes.get("restore_staging") or {}).get("name") or f"{project}_restore_staging"
     db_env = ((cfg.get("services") or {}).get("db") or {}).get("environment") or {}
     pg_user = db_env.get("POSTGRES_USER") or "clinic"
     pg_db = db_env.get("POSTGRES_DB") or "clinic"
@@ -208,8 +164,7 @@ def main():
     if not base_path:
         fail("no encrypted base backup found in /backups (run make backup first)")
 
-    base_tar_gz = decrypt_basebackup(base_path)
-    restored_counts, enc_stats = run_temp_restore(wal_vol, pg_user, pg_db, base_tar_gz)
+    restored_counts, enc_stats = run_restore_via_proxy(base_path, wal_vol, staging_vol, pg_user, pg_db)
     rto = time.monotonic() - t0
 
     print(f"Backup verified: {os.path.basename(base_path)}")
