@@ -26,8 +26,21 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets:
       - postgres_password
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60
+      - -c
+      - archive_command=test ! -f /wal_archive/%f.gz && gzip -c %p > /wal_archive/%f.tmp && mv /wal_archive/%f.tmp /wal_archive/%f.gz
     volumes:
       - db_data:/var/lib/postgresql/data
+      - wal_archive:/wal_archive:rw
     tmpfs:
       - /var/run/postgresql:noexec,nosuid,nodev,mode=1777,size=16m
       - /tmp:noexec,nosuid,nodev,mode=1777,size=64m
@@ -62,6 +75,7 @@ services:
       - postgres_password
       - clinic_api_password
       - audit_db_password
+      - backup_db_password
     tmpfs:
       - /tmp:noexec,nosuid,nodev,mode=1777,size=16m
     cap_add:
@@ -302,6 +316,10 @@ secrets:
     file: ./secrets/audit_db_password
   audit_anchor_key:
     file: ./secrets/audit_anchor_key
+  backup_db_password:
+    file: ./secrets/backup_db_password
+  backup_encryption_key:
+    file: ./secrets/backup_encryption_key
   tls_cert:
     file: ./secrets/tls/server.crt
   tls_key:
@@ -309,6 +327,7 @@ secrets:
 
 volumes:
   db_data:
+  wal_archive:
   audit_status: {}
   audit_anchors:
     external: true

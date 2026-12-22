@@ -105,3 +105,16 @@ ALTER ROLE clinic_auditor SET timezone TO 'Asia/Yerevan';
 GRANT USAGE ON SCHEMA public TO clinic_auditor;
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM clinic_auditor;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM clinic_auditor;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'clinic_backup') THEN
+    CREATE ROLE clinic_backup LOGIN NOSUPERUSER BYPASSRLS REPLICATION NOCREATEDB NOCREATEROLE;
+  END IF;
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO clinic_backup', current_database());
+END
+$$;
+
+ALTER ROLE clinic_backup LOGIN NOSUPERUSER BYPASSRLS REPLICATION NOCREATEDB NOCREATEROLE;
+ALTER ROLE clinic_backup SET timezone TO 'Asia/Yerevan';
+GRANT pg_read_all_data TO clinic_backup WITH INHERIT TRUE;

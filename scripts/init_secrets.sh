@@ -46,6 +46,9 @@ else
   echo "created secrets/audit_anchor_key"
 fi
 
+generate backup_db_password
+generate backup_encryption_key
+
 if [ -e secrets/smtp_password ]; then
   echo "keep    secrets/smtp_password"
 else
@@ -190,7 +193,7 @@ TLS_TMP_FILES=
 chmod 700 secrets
 for entry in postgres_password:999 clinic_api_password:10001 \
   session_secret:10001 smtp_password:10001 demo_password:10001 \
-  audit_db_password:10002 \
+  audit_db_password:10002 backup_db_password:999 \
   tls/server.key:101 tls/server.crt:101; do
   secret_file="secrets/${entry%%:*}"
   reader_uid="${entry##*:}"
@@ -250,6 +253,25 @@ else
     echo "warning $key_file stays 600: cannot grant read access to audit_anchor (uid $AUDIT_UID)." >&2
     echo "        audit_anchor will not start until it can read the key. Install the acl package and rerun," >&2
     echo "        or: sudo chown $AUDIT_UID:$AUDIT_UID $key_file && sudo chmod 400 $key_file" >&2
+  fi
+fi
+
+BACKUP_UID=999
+key_file=secrets/backup_encryption_key
+if [ ! -O "$key_file" ]; then
+  echo "note    $key_file is not owned by you; permissions left as they are"
+else
+  chmod 600 "$key_file"
+  if command -v setfacl >/dev/null 2>&1 && setfacl -m "u:$BACKUP_UID:r" "$key_file" 2>/dev/null; then
+    :
+  elif [ "$(id -u)" = 0 ]; then
+    chown "$BACKUP_UID:$BACKUP_UID" "$key_file"
+    chmod 400 "$key_file"
+  else
+    acl_failed=1
+    echo "warning $key_file stays 600: cannot grant read access to backup (uid $BACKUP_UID)." >&2
+    echo "        backup will not start until it can read the key. Install the acl package and rerun," >&2
+    echo "        or: sudo chown $BACKUP_UID:$BACKUP_UID $key_file && sudo chmod 400 $key_file" >&2
   fi
 fi
 

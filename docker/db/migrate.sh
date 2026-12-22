@@ -17,3 +17,6 @@ psql -X -v ON_ERROR_STOP=1 -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
 [ -s /run/secrets/audit_db_password ] || { echo 'audit_db_password missing' >&2; exit 1; }
 psql -X -v ON_ERROR_STOP=1 -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   -f /migrations/set_auditor_password.sql
+[ -s /run/secrets/backup_db_password ] || { echo 'backup_db_password missing' >&2; exit 1; }
+psql -X -v ON_ERROR_STOP=1 -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -f /migrations/set_backup_password.sql
