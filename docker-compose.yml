@@ -93,6 +93,9 @@ services:
 
   api:
     <<: *hardened
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:seccomp/api.json
     build:
       context: .
       dockerfile: docker/api/Dockerfile
@@ -264,6 +267,9 @@ services:
 
   backup:
     <<: *hardened
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:seccomp/backup.json
     build:
       context: .
       dockerfile: docker/backup/Dockerfile
@@ -303,6 +309,9 @@ services:
 
   socket_proxy:
     <<: *hardened
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:seccomp/socket_proxy.json
     build:
       context: .
       dockerfile: docker/socket_proxy/Dockerfile
@@ -338,6 +347,9 @@ services:
 
   proxy:
     <<: *hardened
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:seccomp/proxy.json
     build:
       context: .
       dockerfile: docker/proxy/Dockerfile
