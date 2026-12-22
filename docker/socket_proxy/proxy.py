@@ -42,7 +42,12 @@ active = {}  # container id -> created time
 
 
 class Denied(Exception):
-    pass
+    """reason, and optionally the method and path seen so far (for the audit row)."""
+
+    def __init__(self, reason, method=None, target=None):
+        super().__init__(reason)
+        self.method = method
+        self.target = target
 
 
 def log(msg):
@@ -396,31 +401,31 @@ def read_request(conn):
             return None
         data += chunk
         if len(data) > HEADER_LIMIT:
-            raise Denied("request headers too large")
+            raise Denied("request headers too large", "?", "?")
     head, _, rest = data.partition(b"\r\n\r\n")
     lines = head.decode("latin-1").split("\r\n")
-    try:
-        method, target, _ = lines[0].split(" ")
-    except ValueError:
-        raise Denied("malformed request line")
+    parts = lines[0].split(" ")
+    seen = (parts[0].upper(), parts[1]) if len(parts) >= 2 else ("?", "?")
+    if len(parts) != 3:
+        raise Denied("malformed request line", *seen)
     headers = {}
     for line in lines[1:]:
         k, _, v = line.partition(":")
         headers[k.strip().lower()] = v.strip()
     if "transfer-encoding" in headers:
-        raise Denied("transfer-encoding is not allowed")
+        raise Denied("transfer-encoding is not allowed", *seen)
     try:
         length = int(headers.get("content-length", "0"))
     except ValueError:
-        raise Denied("invalid content-length")
+        raise Denied("invalid content-length", *seen)
     if length < 0 or length > CFG["max_request_bytes"]:
-        raise Denied("request body too large")
+        raise Denied("request body too large", *seen)
     while len(rest) < length:
         chunk = conn.recv(4096)
         if not chunk:
             break
         rest += chunk
-    return method.upper(), target, rest[:length]
+    return parts[0].upper(), parts[1], rest[:length]
 
 
 def respond(conn, status, message):
@@ -447,16 +452,21 @@ class Handler(socketserver.BaseRequestHandler):
             method, target, body = req
             self.process(conn, method, target, body)
         except Denied as exc:
+            if exc.method is not None:
+                method, target = exc.method, exc.target
             self.deny(conn, method, target, str(exc))
         except Exception as exc:  # fail closed
             self.deny(conn, method, target, f"proxy error: {type(exc).__name__}")
 
     def deny(self, conn, method, target, reason):
+        if not any(c.isalpha() for c in method):
+            method = "UNKNOWN"
+        path = audit_path(target) if target.startswith("/") else "unknown"
         try:
-            audit(False, method, audit_path(target), reason)
+            audit(False, method, path or "unknown", reason)
         except Exception as exc:
             log(f"audit failed, request refused: {exc}")
-        log(f"deny {method} {audit_path(target)}: {reason}")
+        log(f"deny {method} {path}: {reason}")
         try:
             respond(conn, 403, f"denied by socket proxy: {reason}")
         except OSError:
@@ -466,6 +476,8 @@ class Handler(socketserver.BaseRequestHandler):
         try:
             action, path, payload = route(method, target, body)
         except Denied as exc:
+            if exc.method is not None:
+                method, target = exc.method, exc.target
             self.deny(conn, method, target, str(exc))
             return
 
