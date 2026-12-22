@@ -778,7 +778,8 @@ BEGIN
     WHERE conname = 'audit_events_reason_check'
       AND conrelid = 'public.audit_events'::regclass
       AND (pg_get_constraintdef(oid) NOT LIKE '%''registration''%'
-           OR pg_get_constraintdef(oid) NOT LIKE '%socket!_proxy.%' ESCAPE '!')
+           OR pg_get_constraintdef(oid) NOT LIKE '%socket!_proxy.%' ESCAPE '!'
+           OR pg_get_constraintdef(oid) NOT LIKE '%actor!_role%' ESCAPE '!')
   ) THEN
     ALTER TABLE public.audit_events DROP CONSTRAINT audit_events_reason_check;
   END IF;
@@ -800,7 +801,8 @@ BEGIN
         'registration'
       ))
       OR (
-        action IN ('socket_proxy.allow', 'socket_proxy.deny')
+        actor_role = 'system'
+        AND action IN ('socket_proxy.allow', 'socket_proxy.deny')
         AND char_length(reason) BETWEEN 1 AND 300
       ));
   END IF;
