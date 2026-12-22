@@ -48,6 +48,7 @@ fi
 
 generate backup_db_password
 generate backup_encryption_key
+generate socket_proxy_db_password
 
 if [ -e secrets/smtp_password ]; then
   echo "keep    secrets/smtp_password"

@@ -1,0 +1,14 @@
+{
+  "image": "postgres:16.15@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54",
+  "cmd": ["sh", "/restore/restore.sh"],
+  "user": "999:999",
+  "network_mode": "none",
+  "label": "clinic.socket_proxy",
+  "volumes": [
+    {"suffix": "_wal_archive", "target": "/wal_archive"},
+    {"suffix": "_restore_staging", "target": "/restore"}
+  ],
+  "name_prefix": "clinic-restore-",
+  "max_request_bytes": 16384,
+  "container_timeout_seconds": 300
+}

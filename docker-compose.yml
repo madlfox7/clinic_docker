@@ -76,6 +76,7 @@ services:
       - clinic_api_password
       - audit_db_password
       - backup_db_password
+      - socket_proxy_db_password
     tmpfs:
       - /tmp:noexec,nosuid,nodev,mode=1777,size=16m
     cap_add:
@@ -278,6 +279,8 @@ services:
     volumes:
       - backup_data:/backups
       - wal_archive:/wal_archive
+      - restore_staging:/restore_staging
+      - proxy_socket:/run/proxy:ro
     tmpfs:
       - /tmp:noexec,nosuid,nodev,mode=1777,size=128m
     mem_limit: 256m
@@ -288,6 +291,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      socket_proxy:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "/usr/local/bin/backup.sh", "--health"]
@@ -295,6 +300,39 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  socket_proxy:
+    <<: *hardened
+    build:
+      context: .
+      dockerfile: docker/socket_proxy/Dockerfile
+    user: "0:0"
+    group_add:
+      - "999"
+    environment:
+      <<: *db-client
+    secrets:
+      - socket_proxy_db_password
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - proxy_socket:/run/proxy
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,mode=1777,size=16m
+    mem_limit: 128m
+    cpus: "0.5"
+    pids_limit: 64
+    networks:
+      - backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, socket; s = socket.socket(socket.AF_UNIX); s.connect('/run/proxy/docker.sock'); s.close(); d = socket.socket(socket.AF_UNIX); d.connect('/var/run/docker.sock'); d.close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
 
   proxy:
     <<: *hardened
@@ -355,6 +393,8 @@ secrets:
     file: ./secrets/backup_db_password
   backup_encryption_key:
     file: ./secrets/backup_encryption_key
+  socket_proxy_db_password:
+    file: ./secrets/socket_proxy_db_password
   tls_cert:
     file: ./secrets/tls/server.crt
   tls_key:
@@ -364,6 +404,8 @@ volumes:
   db_data:
   wal_archive:
   backup_data:
+  restore_staging:
+  proxy_socket:
   audit_status: {}
   audit_anchors:
     external: true
