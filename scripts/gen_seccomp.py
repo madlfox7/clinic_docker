@@ -5,8 +5,11 @@
     python3 scripts/gen_seccomp.py --compare  compare the profiles with the default Docker profile
 
 Recording uses a small BPF program on the kernel tracepoint raw_syscalls:sys_enter.
-It stores every (cgroup id, syscall number) pair, so all processes of a container
-are covered: the main process, its children, healthcheck execs and shutdown.
+It stores every (cgroup id, syscall number, process name) triple, so all processes
+of a container are covered: the main process, its children, healthcheck execs and
+shutdown. Syscalls that runc makes only while creating the container, before the
+seccomp filter is installed, are left out of the profiles.
+Profiles use defaultAction SCMP_ACT_KILL_PROCESS: a blocked syscall kills the process.
 The BPF part needs root and runs through sudo when the script is not root.
 Environment: COMPOSE (default "docker compose"), PYTHON, SECCOMP_HEALTH_WAIT (seconds, default 45).
 """
@@ -96,31 +99,39 @@ def insn(code, dst, src, off, imm):
 
 
 def recorder(out_path):
-    """Root part: count (cgroup id, syscall) pairs until SIGTERM, then dump the map."""
-    attr = struct.pack("=IIII", 1, 16, 8, 65536) + bytes(128)  # BPF_MAP_TYPE_HASH
+    """Root part: count (cgroup id, syscall, process name) triples until SIGTERM, then dump the map."""
+    attr = struct.pack("=IIII", 1, 32, 8, 65536) + bytes(128)  # BPF_MAP_TYPE_HASH
     mapfd = bpf(0, attr)
-    # key at fp-16: cgroup id (u64), syscall number (u64); value: counter at fp-24
+    # key at fp-32: cgroup id (u64), syscall number (u64), process name (16 bytes); value: counter at fp-40
     prog = b"".join([
         insn(0xbf, 6, 1, 0, 0),                       # r6 = ctx
-        insn(0x85, 0, 0, 0, 80),                      # r0 = bpf_get_current_cgroup_id()
-        insn(0x7b, 10, 0, -16, 0),
-        insn(0x79, 1, 6, 8, 0),                       # r1 = syscall id from the tracepoint context
+        insn(0xb7, 1, 0, 0, 0),
+        insn(0x7b, 10, 1, -32, 0),
+        insn(0x7b, 10, 1, -24, 0),
+        insn(0x7b, 10, 1, -16, 0),
         insn(0x7b, 10, 1, -8, 0),
+        insn(0x85, 0, 0, 0, 80),                      # r0 = bpf_get_current_cgroup_id()
+        insn(0x7b, 10, 0, -32, 0),
+        insn(0x79, 1, 6, 8, 0),                       # r1 = syscall id from the tracepoint context
+        insn(0x7b, 10, 1, -24, 0),
+        insn(0xbf, 1, 10, 0, 0), insn(0x07, 1, 0, 0, -16),
+        insn(0xb7, 2, 0, 0, 16),
+        insn(0x85, 0, 0, 0, 16),                      # bpf_get_current_comm()
         insn(0x18, 1, 1, 0, mapfd), insn(0, 0, 0, 0, 0),
-        insn(0xbf, 2, 10, 0, 0), insn(0x07, 2, 0, 0, -16),
+        insn(0xbf, 2, 10, 0, 0), insn(0x07, 2, 0, 0, -32),
         insn(0x85, 0, 0, 0, 1),                       # map_lookup_elem
         insn(0x55, 0, 0, 4, 0),                       # if r0 != 0 goto found
         insn(0xb7, 1, 0, 0, 1),
-        insn(0x7b, 10, 1, -24, 0),
+        insn(0x7b, 10, 1, -40, 0),
         insn(0xb7, 0, 0, 0, 0),
         insn(0x05, 0, 0, 3, 0),                       # goto update
         insn(0x79, 1, 0, 0, 0),                       # found: r1 = *value
         insn(0x07, 1, 0, 0, 1),
-        insn(0x7b, 10, 1, -24, 0),
+        insn(0x7b, 10, 1, -40, 0),
         insn(0xb7, 0, 0, 0, 0),
         insn(0x18, 1, 1, 0, mapfd), insn(0, 0, 0, 0, 0),
-        insn(0xbf, 2, 10, 0, 0), insn(0x07, 2, 0, 0, -16),
-        insn(0xbf, 3, 10, 0, 0), insn(0x07, 3, 0, 0, -24),
+        insn(0xbf, 2, 10, 0, 0), insn(0x07, 2, 0, 0, -32),
+        insn(0xbf, 3, 10, 0, 0), insn(0x07, 3, 0, 0, -40),
         insn(0xb7, 4, 0, 0, 0),
         insn(0x85, 0, 0, 0, 2),                       # map_update_elem
         insn(0xb7, 0, 0, 0, 0),
@@ -166,8 +177,8 @@ def recorder(out_path):
         time.sleep(0.2)
     libc.ioctl(pfd, 0x2401, 0)
 
-    key = ctypes.create_string_buffer(16)
-    nxt = ctypes.create_string_buffer(16)
+    key = ctypes.create_string_buffer(32)
+    nxt = ctypes.create_string_buffer(32)
     val = ctypes.create_string_buffer(8)
     lines = []
     have = False
@@ -178,13 +189,14 @@ def recorder(out_path):
             bpf(4, a)  # BPF_MAP_GET_NEXT_KEY
         except OSError:
             break
-        ctypes.memmove(key, nxt.raw, 16)
+        ctypes.memmove(key, nxt.raw, 32)
         have = True
         a = struct.pack("=I", mapfd) + bytes(4) + struct.pack(
             "=QQ", ctypes.addressof(key), ctypes.addressof(val)) + bytes(64)
         bpf(1, a)  # BPF_MAP_LOOKUP_ELEM
-        cg, nr = struct.unpack("=QQ", key.raw)
-        lines.append(f"{cg} {nr} {struct.unpack('=Q', val.raw)[0]}")
+        cg, nr = struct.unpack("=QQ", key.raw[:16])
+        comm = key.raw[16:32].split(b"\0")[0].decode(errors="replace").replace(" ", "_") or "-"
+        lines.append(f"{cg} {nr} {comm} {struct.unpack('=Q', val.raw)[0]}")
     Path(out_path).write_text("\n".join(lines) + "\n")
     os.chmod(out_path, 0o644)
 
@@ -207,14 +219,28 @@ class Recorder:
         _, err = self.proc.communicate(timeout=60)
         if self.proc.returncode != 0:
             sys.exit(f"syscall recorder failed:\n{err}")
-        pairs = set()
+        seen, by_service = set(), set()
         for line in self.out.read_text().splitlines():
-            cg, nr, _ = line.split()
-            pairs.add((int(cg), int(nr)))
-        return pairs
+            cg, nr, comm, _ = line.split()
+            seen.add((int(cg), int(nr)))
+            if not is_runtime(comm):
+                by_service.add((int(cg), int(nr)))
+        return seen, by_service
 
 
 # ---------------------------------------------------------------- syscall names
+
+def is_runtime(comm):
+    """runc sets up the container before it installs the seccomp filter."""
+    return comm.startswith("runc") or comm.startswith("memfd:runc")
+
+
+# Used by runc only while creating the container, before the seccomp filter is installed.
+RUNTIME_SETUP = {"keyctl", "pivot_root", "unshare", "mount", "umount2", "fsopen", "fsconfig", "fsmount",
+                 "open_tree", "mount_setattr", "sethostname"}
+# clone3 is also used by runc before the filter, but glibc uses it to start threads.
+RUNTIME_SETUP_IF_UNUSED = {"clone3"}
+
 
 def syscall_names():
     """{number: name} for the architecture of this machine, from the kernel headers."""
@@ -248,8 +274,7 @@ def syscall_names():
 
 def write_profile(service, names):
     profile = {
-        "defaultAction": "SCMP_ACT_ERRNO",
-        "defaultErrnoRet": 1,
+        "defaultAction": "SCMP_ACT_KILL_PROCESS",
         "archMap": json.loads(DEFAULT_PROFILE.read_text())["archMap"],
         "syscalls": [{"names": sorted(names), "action": "SCMP_ACT_ALLOW"}],
     }
@@ -282,7 +307,9 @@ def compare():
         say("  " + " ".join(removed))
         extra = sorted(ours - default)
         if extra:
-            say("  not in the default profile: " + " ".join(extra))
+            say("  WARNING: allowed here but not in the default Docker profile: " + " ".join(extra))
+        else:
+            say("  no syscalls beyond the default Docker profile")
     return 1 if missing else 0
 
 
@@ -491,7 +518,7 @@ def generate():
             say("stopping the stack")
             compose("stop", )
             time.sleep(2)
-            pairs = recorder.finish()
+            pairs, service_pairs = recorder.finish()
 
         if override_before is None:
             override.unlink(missing_ok=True)
@@ -516,6 +543,11 @@ def generate():
             say(f"{service}: unknown syscall numbers {unknown}; profiles were not written")
             return 1
         names = {table[n] for n in numbers}
+        used = {table[n] for cg, n in service_pairs if cg in seen[service] and n in table}
+        drop = (names & RUNTIME_SETUP) | ((names & RUNTIME_SETUP_IF_UNUSED) - used)
+        names -= drop
+        if drop:
+            say(f"{service}: left out runtime setup syscalls: {' '.join(sorted(drop))}")
         path = write_profile(service, names)
         say(f"{path.relative_to(ROOT)}: {len(names)} syscalls")
     say("done; start the stack again with make start to apply the profiles")
