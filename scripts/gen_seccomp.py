@@ -272,11 +272,35 @@ def syscall_names():
 
 # ---------------------------------------------------------------- profile files
 
+# Diagnostic commands such as id and ps; added where missing if the default profile allows them.
+DIAGNOSTIC = {"api": ("getgroups",), "socket_proxy": ("wait4", "getgroups")}
+
+
+def default_rules(name):
+    """Rules of the default Docker profile for one syscall, without rules that need CAP_SYS_ADMIN."""
+    rules = []
+    for rule in json.loads(DEFAULT_PROFILE.read_text())["syscalls"]:
+        if name in rule["names"] and "CAP_SYS_ADMIN" not in rule.get("includes", {}).get("caps", []):
+            rule = dict(rule, names=[name])
+            rule.pop("comment", None)
+            rules.append(rule)
+    return rules
+
+
 def write_profile(service, names):
+    default = allowed_names(json.loads(DEFAULT_PROFILE.read_text()))
+    names = set(names) | {n for n in DIAGNOSTIC.get(service, ()) if n in default}
+    rules = [{"names": sorted(names - {"clone", "clone3"}), "action": "SCMP_ACT_ALLOW"}]
+    # clone and clone3 follow the default Docker profile: clone only without namespace flags,
+    # clone3 returns ENOSYS so that glibc falls back to clone.
+    if "clone" in names:
+        rules += default_rules("clone")
+    if "clone3" in names:
+        rules += default_rules("clone3")
     profile = {
         "defaultAction": "SCMP_ACT_KILL_PROCESS",
         "archMap": json.loads(DEFAULT_PROFILE.read_text())["archMap"],
-        "syscalls": [{"names": sorted(names), "action": "SCMP_ACT_ALLOW"}],
+        "syscalls": rules,
     }
     path = PROFILE_DIR / f"{service}.json"
     path.write_text(json.dumps(profile, indent=2) + "\n")
@@ -291,9 +315,22 @@ def allowed_names(profile):
     return names
 
 
+def rules_for(profile, name):
+    """Rules that mention the syscall, without the names of other syscalls."""
+    found = []
+    for rule in profile["syscalls"]:
+        if name in rule["names"]:
+            rule = {k: v for k, v in rule.items() if k != "comment"}
+            rule["names"] = [name]
+            found.append(rule)
+    return found
+
+
 def compare():
-    default = allowed_names(json.loads(DEFAULT_PROFILE.read_text()))
+    default_profile = json.loads(DEFAULT_PROFILE.read_text())
+    default = allowed_names(default_profile)
     missing = False
+    differ = False
     for service in SERVICES:
         path = PROFILE_DIR / f"{service}.json"
         if not path.exists():
@@ -310,7 +347,17 @@ def compare():
             say("  WARNING: allowed here but not in the default Docker profile: " + " ".join(extra))
         else:
             say("  no syscalls beyond the default Docker profile")
-    return 1 if missing else 0
+        for name in ("clone", "clone3"):
+            mine = rules_for(json.loads(path.read_text()), name)
+            if not mine:
+                continue
+            if mine == default_rules(name):
+                say(f"  {name}: rules match the default Docker profile")
+            else:
+                differ = True
+                say(f"  WARNING: {name} rules differ from the default Docker profile: "
+                    + json.dumps(mine))
+    return 1 if missing or differ else 0
 
 
 # ---------------------------------------------------------------- the recorded run
