@@ -7,6 +7,6 @@ RUN groupadd -g 999 proxyclients \
 
 COPY --chmod=0755 docker/socket_proxy/proxy.py /usr/local/bin/proxy.py
 COPY --chmod=0644 docker/socket_proxy/allowlist.json /etc/socket_proxy/allowlist.json
-RUN chmod 644 /etc/socket_proxy/allowlist.json
+RUN chmod 755 /etc/socket_proxy && chmod 644 /etc/socket_proxy/allowlist.json
 
 CMD ["python", "/usr/local/bin/proxy.py"]
